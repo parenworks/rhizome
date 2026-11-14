@@ -391,8 +391,9 @@
                     (tree-windows dvi 1))
               (list t (list firefox) nil)))
 
-        ;; An old-format file (no :output key) and a recorded output
-        ;; that is gone both fall back to the current output
+        ;; An old-format entry (no :output key, in no tree) and a
+        ;; recorded output that is gone both fall back to the current
+        ;; output; an output recorded by wl_output name is found by it
         (fresh-wm)
         (let* ((dvi (head :fb-dvi "DVI-D-1" 1920))
                (hdmi (head :fb-hdmi "HDMI-A-1" 0))
@@ -410,11 +411,11 @@
             (restore-takeover-placement old)
             (restore-takeover-placement gone)
             (restore-takeover-placement numeric))
-          (ok "a numeric output key from an older file is treated as absent"
+          (ok "a window saved under a wl_output name returns to that output"
               (list (eq (window-output numeric) hdmi)
                     (eq (window-output numeric) dvi)
                     (window-workspace numeric))
-              '(t nil 4))
+              '(nil t 4))
           (ok "an old-format entry lands on the current output"
               (list (eq (window-output old) hdmi) (window-workspace old))
               '(t 2))
@@ -423,15 +424,16 @@
               '(t 3)))
 
         ;; A takeover file keyed by wl_output name, as an older build
-        ;; wrote it: river keeps those names across a WM swap, so the
-        ;; output workspaces and the trees still restore
+        ;; wrote it, with no output in its window entries: river keeps
+        ;; those names across a WM swap, so each window returns to the
+        ;; output whose tree holds it, and the output workspaces and
+        ;; the trees still restore
         (fresh-wm)
         (let* ((hdmi (head :num-hdmi "HDMI-A-1" 0 59))
                (dvi (head :num-dvi "DVI-D-1" 1920 60))
                (firefox (new-window :num-ff "firefox-id" 3))
                (kitty (new-window :num-kitty "kitty-id" 4)))
           (setf *selected-output* hdmi
-                (window-output kitty) dvi
                 *takeover-state*
                 (list :outputs '((59 . 2) (60 . 3))
                       :windows '(("firefox-id" :workspace 2 :number 1)
@@ -443,6 +445,10 @@
             (restore-takeover-placement firefox)
             (restore-takeover-placement kitty)
             (apply-takeover-trees))
+          (ok "a file keyed by wl_output name returns each window to its output"
+              (list (eq (window-output firefox) hdmi)
+                    (eq (window-output kitty) dvi))
+              '(t t))
           (ok "a file keyed by wl_output name restores each output's workspace"
               (list (gethash hdmi *output-workspace*)
                     (gethash dvi *output-workspace*))
@@ -503,6 +509,364 @@
               '(t 7)))
         (let ((*standard-output* (make-broadcast-stream)))
           (configure '(:workspaces (:screens nil))))
+
+        ;; --- boot: restore waits until connector names are known ---
+        ;; The successor learns its windows and outputs from river
+        ;; before the output manager names any head: river sends its
+        ;; outputs and windows, and the manager's heads and done
+        ;; follow the first manage pass. Events go through the real
+        ;; registration functions and proxy hooks, in that order.
+        (labels ((proxy () (make-instance 'wl:wl-proxy))
+                 (deliver (proxy event &rest args)
+                   (dolist (hook (wl:wl-proxy-hooks proxy))
+                     (apply hook event args)))
+                 (arrive-window (id)
+                   (let ((proxy (proxy)))
+                     (register-window proxy)
+                     (deliver proxy :identifier id)
+                     (gethash proxy *windows*)))
+                 (arrive-output (x width height)
+                   (let ((proxy (proxy)))
+                     (register-output proxy)
+                     ;; river's numeric global name: the connector
+                     ;; name falls back to it until a head matches
+                     (deliver proxy :wl-output (if (zerop x) 59 60))
+                     (deliver proxy :dimensions width height)
+                     (deliver proxy :position x 0)
+                     (gethash proxy *outputs*)))
+                 (arrive-heads ()
+                   ;; Virtual-1 1280x800 at 0,0 and Virtual-2 1024x768
+                   ;; at 1280,0, then the done
+                   (loop for (name x width height)
+                           in '(("Virtual-1" 0 1280 800)
+                                ("Virtual-2" 1280 1024 768))
+                         do (let ((head (proxy)) (mode (proxy)))
+                              (display-manager-event :head head)
+                              (deliver head :name name)
+                              (deliver head :mode mode)
+                              (deliver mode :size width height)
+                              (deliver mode :refresh 60000)
+                              (deliver head :enabled 1)
+                              (deliver head :current-mode mode)
+                              (deliver head :position x 0)
+                              (deliver head :scale 1)))
+                   (display-manager-event :done 1))
+                 (manage-pass ()
+                   ;; The takeover step of on-manage-sequence
+                   (takeover-manage-pass))
+                 (connector (win)
+                   (output-connector-name (window-output win)))
+                 (boot-wm ()
+                   (fresh-wm)
+                   (setf *window-state* (make-hash-table :test 'equal)))
+                 (two-window-takeover (&optional (second-output "Virtual-2"))
+                   (setf *takeover-state*
+                         (list :outputs (list (cons "Virtual-1" 1)
+                                              (cons second-output 1))
+                               :windows (list (list "term-a" :workspace 1
+                                                    :number 1
+                                                    :output "Virtual-1")
+                                              (list "term-b" :workspace 1
+                                                    :number 2
+                                                    :output second-output))
+                               :trees (list (cons (cons "Virtual-1" 1)
+                                                  '(:frame (:rect 0 0 1280 800) 1))
+                                            (cons (cons second-output 1)
+                                                  '(:frame (:rect 0 0 1024 768) 2))))))
+                 (takeover-boot (outputs-first)
+                   ;; Returns (term-a term-b virtual-1 virtual-2 log)
+                   (boot-wm)
+                   (two-window-takeover)
+                   (let (a b v1 v2)
+                     (let ((log (with-output-to-string (*standard-output*)
+                                  (when outputs-first
+                                    (setf v1 (arrive-output 0 1280 800)
+                                          v2 (arrive-output 1280 1024 768)))
+                                  (setf a (arrive-window "term-a")
+                                        b (arrive-window "term-b"))
+                                  (manage-pass)
+                                  (unless outputs-first
+                                    (setf v1 (arrive-output 0 1280 800)
+                                          v2 (arrive-output 1280 1024 768))
+                                    (manage-pass))
+                                  (arrive-heads)
+                                  (manage-pass))))
+                       (list a b v1 v2 log)))))
+          (let ((*window-state-path*
+                  #P"/tmp/rhizome-test-window-state-boot.sexp")
+                (*window-state* (make-hash-table :test 'equal))
+                ;; Bound as at a real boot: the manager's heads may
+                ;; still be on the way
+                (*output-manager* :test-output-manager)
+                ;; Pass-counting checks must not depend on how long a
+                ;; pass takes
+                (*output-name-wait-seconds* 3600))
+            ;; Windows, then outputs, then heads and done
+            (destructuring-bind (a b v1 v2 log) (takeover-boot nil)
+              (ok "windows before outputs before heads: each window returns to its own output"
+                  (list (connector a) (connector b))
+                  '("Virtual-1" "Virtual-2"))
+              (ok "windows before outputs before heads: each tree is restored on its own output"
+                  (list (tree-windows v1 1) (tree-windows v2 1)
+                        (and (search "tree restored Virtual-2" log) t))
+                  (list (list a) (list b) t))
+              (ok "windows before outputs before heads: the takeover is consumed once settled"
+                  *takeover-state* nil))
+            ;; River's own order: outputs with geometry, windows, heads
+            (destructuring-bind (a b v1 v2 log) (takeover-boot t)
+              (declare (ignore log))
+              (ok "outputs before windows before heads: each window returns to its own output"
+                  (list (connector a) (connector b)
+                        (tree-windows v1 1) (tree-windows v2 1))
+                  (list "Virtual-1" "Virtual-2" (list a) (list b))))
+
+            ;; A head with more workspaces than the global count, the
+            ;; head that registers second: a window saved on its
+            ;; workspace 7 returns there, inside its tree, and no
+            ;; clamp is logged while the head is still unnamed
+            (let ((*standard-output* (make-broadcast-stream)))
+              (configure '(:workspaces (:screens (("Virtual-2" :count 9))))))
+            (boot-wm)
+            (setf *takeover-state*
+                  (list :outputs (list (cons "Virtual-1" 1) (cons "Virtual-2" 7))
+                        :windows (list (list "term-a" :workspace 1 :number 1
+                                             :output "Virtual-1")
+                                       (list "term-b" :workspace 7 :number 2
+                                             :output "Virtual-2"))
+                        :trees (list (cons (cons "Virtual-1" 1)
+                                           '(:frame (:rect 0 0 1280 800) 1))
+                                     (cons (cons "Virtual-2" 7)
+                                           '(:frame (:rect 0 0 1024 768) 2)))))
+            (let* ((b nil) (v2 nil)
+                   (log (with-output-to-string (*standard-output*)
+                          (arrive-output 0 1280 800)
+                          (setf v2 (arrive-output 1280 1024 768))
+                          (arrive-window "term-a")
+                          (setf b (arrive-window "term-b"))
+                          (manage-pass)
+                          (arrive-heads)
+                          (manage-pass))))
+              (ok "a window saved past the global count returns to its workspace and tree"
+                  (list (eq (window-output b) v2) (window-workspace b)
+                        (tree-windows v2 7))
+                  (list t 7 (list b)))
+              (ok "no workspace clamp is logged before the heads are named"
+                  (search "saved workspace 7 is past" log) nil))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (configure '(:workspaces (:screens nil))))
+
+            ;; Heads never arrive: the wait is bounded and names the
+            ;; connectors it gave up on
+            (boot-wm)
+            (two-window-takeover)
+            (let* ((passes 0)
+                   (log (with-output-to-string (*standard-output*)
+                          (arrive-output 0 1280 800)
+                          (arrive-output 1280 1024 768)
+                          (arrive-window "term-a")
+                          (arrive-window "term-b")
+                          (loop while (and *takeover-state* (< passes 100))
+                                do (incf passes) (manage-pass)))))
+              (ok "with no heads the takeover settles after the pass limit"
+                  passes (1+ *output-name-pass-limit*))
+              (ok "the timeout logs the unresolved connectors"
+                  (and (search "outputs unresolved after" log)
+                       (search "Virtual-1, Virtual-2" log)
+                       t)
+                  t))
+
+            ;; Heads known, but the saved head is gone: settle at once
+            ;; and log the output and the skipped tree
+            (boot-wm)
+            (two-window-takeover "Virtual-9")
+            (let* ((passes 0)
+                   (log (with-output-to-string (*standard-output*)
+                          (arrive-output 0 1280 800)
+                          (arrive-output 1280 1024 768)
+                          (arrive-heads)
+                          (arrive-window "term-a")
+                          (arrive-window "term-b")
+                          (loop while (and *takeover-state* (< passes 100))
+                                do (incf passes) (manage-pass)))))
+              (ok "a gone head does not hold the takeover once heads are named"
+                  passes 1)
+              (ok "a gone head is logged, and so is its skipped tree"
+                  (list (and (search "takeover: no output Virtual-9" log) t)
+                        (and (search "takeover tree skipped: no output Virtual-9"
+                                     log)
+                             t))
+                  '(t t)))
+
+            ;; With no output manager no head is ever named: the
+            ;; takeover settles at the first pass
+            (boot-wm)
+            (two-window-takeover)
+            (let ((passes 0)
+                  (*output-manager* nil))
+              (let ((*standard-output* (make-broadcast-stream)))
+                (arrive-output 0 1280 800)
+                (arrive-output 1280 1024 768)
+                (arrive-window "term-a")
+                (arrive-window "term-b")
+                (loop while (and *takeover-state* (< passes 100))
+                      do (incf passes) (manage-pass)))
+              (ok "with no output manager the takeover does not wait for connector names"
+                  passes 1))
+
+            ;; The manager's heads and done follow the first manage
+            ;; pass: the done requests the pass that applies the
+            ;; waiting takeover
+            (boot-wm)
+            (two-window-takeover)
+            (let ((a nil) (b nil) (v1 nil) (v2 nil))
+              (let ((*standard-output* (make-broadcast-stream)))
+                (setf v1 (arrive-output 0 1280 800)
+                      v2 (arrive-output 1280 1024 768)
+                      a (arrive-window "term-a")
+                      b (arrive-window "term-b"))
+                (manage-pass)
+                (setf calls nil)
+                (let ((*wm-proxy* :test-wm-proxy))
+                  (arrive-heads))
+                ;; A manage pass runs only when one was requested
+                (when (assoc 'request-manage-dirty calls)
+                  (manage-pass)))
+              (ok "the output manager's done requests the pass that applies a waiting takeover"
+                  (list *takeover-state* (tree-windows v1 1) (tree-windows v2 1))
+                  (list nil (list a) (list b))))
+
+            ;; Heads never arrive and the session stays idle: before
+            ;; the wait time the main loop requests nothing; past it,
+            ;; it requests a manage pass, and that pass settles the
+            ;; takeover
+            (boot-wm)
+            (two-window-takeover)
+            (let ((*standard-output* (make-broadcast-stream)))
+              (arrive-output 0 1280 800)
+              (arrive-output 1280 1024 768)
+              (arrive-window "term-a")
+              (arrive-window "term-b")
+              (manage-pass))
+            (ok "a takeover waiting on connector names holds after one pass"
+                (and *takeover-state* t) t)
+            (setf calls nil)
+            (let ((*wm-proxy* :test-wm-proxy)
+                  (*pending-manage* nil))
+              (takeover-wait-drain)
+              (ok "before the wait time an idle loop requests no manage pass"
+                  (and (assoc 'request-manage-dirty calls) t) nil))
+            (let ((*output-name-wait-seconds* 0)
+                  (*wm-proxy* :test-wm-proxy)
+                  (*pending-manage* t))
+              (takeover-wait-drain)
+              (ok "with a manage pass pending the loop requests no other"
+                  (and (assoc 'request-manage-dirty calls) t) nil))
+            (let ((*output-name-wait-seconds* 0)
+                  (*wm-proxy* :test-wm-proxy)
+                  (*pending-manage* nil))
+              (ok "past the wait time an idle loop requests a manage pass"
+                  (ignore-errors
+                    (takeover-wait-drain)
+                    (and (assoc 'request-manage-dirty calls) t))
+                  t)
+              (let ((log (with-output-to-string (*standard-output*)
+                           (manage-pass))))
+                (ok "past the wait time the next pass settles the takeover"
+                    *takeover-state* nil)
+                (ok "a takeover settled by the wait time says time ran out"
+                    (and (search "outputs unresolved when time ran out" log)
+                         t)
+                    t))
+              (setf calls nil)
+              (takeover-wait-drain)
+              (ok "with no takeover waiting the loop requests no manage pass"
+                  (and (assoc 'request-manage-dirty calls) t) nil))
+
+            ;; A takeover that fails to apply is given up, not retried:
+            ;; its state is consumed and the loop requests no pass for it
+            (boot-wm)
+            (setf *takeover-state*
+                  (list :windows (list (list "term-a" :workspace 1 :number 1
+                                             :output "Virtual-1"))
+                        :trees (list (cons 5 '(:frame (:rect 0 0 1280 800) 1)))))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (arrive-output 0 1280 800)
+              (arrive-window "term-a")
+              (ignore-errors (manage-pass)))
+            (setf calls nil)
+            (let ((*output-name-wait-seconds* 0)
+                  (*wm-proxy* :test-wm-proxy)
+                  (*pending-manage* nil))
+              (takeover-wait-drain)
+              (ok "a takeover that fails to apply is consumed, and the loop requests no pass for it"
+                  (list *takeover-state*
+                        (and (assoc 'request-manage-dirty calls) t))
+                  '(nil nil)))
+
+            ;; An output whose geometry has not arrived matches no head;
+            ;; its default 0,0 must not borrow Virtual-1's name
+            (boot-wm)
+            (let ((*standard-output* (make-broadcast-stream)))
+              (arrive-heads))
+            (let ((proxy (proxy)))
+              (let ((*standard-output* (make-broadcast-stream)))
+                (register-output proxy))
+              (deliver proxy :wl-output 61)
+              (let ((out (gethash proxy *outputs*)))
+                (ok "an output without position or dimensions takes no head's name"
+                    (list (output-head-name out) (output-connector-name out))
+                    '(nil "61"))
+                (deliver proxy :dimensions 1024 768)
+                (ok "an output without its position takes no head's name"
+                    (list (output-head-name out) (output-connector-name out))
+                    '(nil "61"))
+                (deliver proxy :position 1280 0)
+                (ok "an output with its geometry takes its head's name"
+                    (output-connector-name out) "Virtual-2")))
+
+            ;; A detach while an output matches no head records its
+            ;; wl_output name as an integer, never as a connector name.
+            ;; River keeps that name across the swap, so the window,
+            ;; the output's workspace and its tree return to that
+            ;; output even after the head is named and while another
+            ;; output is current
+            (dolist (manager '(:test-output-manager nil))
+              (boot-wm)
+              (let ((*output-manager* manager)
+                    (*takeover-state-path*
+                      #P"/tmp/rhizome-test-takeover-unnamed.sexp"))
+                (let ((*standard-output* (make-broadcast-stream)))
+                  (let ((out (arrive-output 0 1280 800))
+                        (win (arrive-window "term-a")))
+                    (setf (window-output win) out
+                          (gethash win *window-workspace*) 2
+                          (gethash out *output-workspace*) 2)
+                    (frame-push-window win (frame-tree-for out 2))
+                    (ignore-errors (delete-file *takeover-state-path*))
+                    (write-takeover-state)
+                    (load-takeover-state)))
+                (ok "an unnamed output is saved under its wl_output name"
+                    (list (getf (entry "term-a") :output)
+                          (mapcar #'car (getf *takeover-state* :outputs))
+                          (mapcar #'caar (getf *takeover-state* :trees)))
+                    '(59 (59) (59)))
+                (boot-wm)
+                (let ((a nil) (v1 nil))
+                  (let ((*standard-output* (make-broadcast-stream)))
+                    (load-takeover-state)
+                    (setf v1 (arrive-output 0 1280 800)
+                          *selected-output* (arrive-output 1280 1024 768)
+                          a (arrive-window "term-a"))
+                    (arrive-heads)
+                    (manage-pass))
+                  (ok "a hot swap returns a window saved under a wl_output name to its output"
+                      (list *takeover-state* (eq (window-output a) v1)
+                            (window-workspace a)
+                            (gethash v1 *output-workspace*)
+                            (tree-windows v1 2))
+                      (list nil t 2 2 (list a))))
+                (setf *takeover-state* nil)
+                (ignore-errors (delete-file *takeover-state-path*))))))
         (ignore-errors (delete-file *takeover-state-path*))
         (ignore-errors
           (delete-file #P"/tmp/rhizome-test-window-state.sexp"))))

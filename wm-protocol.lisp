@@ -415,9 +415,7 @@ handlers should make window management requests here."
   ;; Hot-swap takeover: once every remembered window has
   ;; re-registered (or enough passes passed — windows closed during
   ;; the gap never return), rebuild the frame trees and focus
-  (when (and (boundp '*takeover-state*) *takeover-state*)
-    (when (takeover-settled-p)
-      (apply-takeover-trees))))
+  (takeover-manage-pass))
 
 ;;; --- Render sequence --
 
@@ -735,6 +733,7 @@ queues that nothing wakes it for."
              (message-drain)
              (prompt-drain)
              (prefix-drain)
+             (takeover-wait-drain)
              (if (and *wm-proxy* (animations-running-p))
                  ;; Animating: start a frame at most once per
                  ;; interval, measured from the previous frame's

@@ -32,6 +32,23 @@ the state directory. LET-bindable for tests.")
   "Manage passes seen while waiting for takeover windows to
 settle — bounds the wait when some windows never return.")
 
+(defparameter *output-name-pass-limit* 20
+  "Manage passes a saved output may wait for its connector name before
+restore gives up on it. Bounds the wait when the output manager never
+names a head.")
+
+(defparameter *output-name-wait-seconds* 2
+  "Seconds after the first manage pass of a takeover that restore waits
+for windows to re-register and for connector names. Each wait also
+ends on a pass count, whichever comes first: more than 5 passes for
+windows (TAKEOVER-SETTLED-P), *OUTPUT-NAME-PASS-LIMIT* for connector
+names. An idle session runs no manage passes, so the main loop
+requests one once this time is up (TAKEOVER-WAIT-DRAIN).")
+
+(defvar *takeover-wait-start* nil
+  "Internal real time of the first manage pass of the takeover now
+waiting, or NIL before that pass.")
+
 ;;; --- Writing (the outgoing WM, at detach) ---
 
 (defun frame-tree-has-windows (tree)
@@ -44,12 +61,22 @@ are not worth serializing)."
                  (and (frame-windows frame) t))))
     (and tree (walk tree))))
 
+(defun takeover-output-name (output)
+  "The key a takeover file records OUTPUT under: its connector name,
+or its wl_output name, kept an integer, when OUTPUT matches no head.
+River keeps wl_output names across a WM swap, so FIND-SAVED-OUTPUT
+finds OUTPUT by it; the integer holds for one river session only and
+never matches a connector name. NIL when OUTPUT is NIL."
+  (when output
+    (or (output-head-name output)
+        (output-wl-output-name output))))
+
 (defun takeover-window-entry (win)
   "WIN's takeover entry, keyed by its stable identifier. :output is
-the connector name of WIN's output, or NIL."
+the key TAKEOVER-OUTPUT-NAME records WIN's output under."
   (cons (window-identifier win)
         (list :workspace (window-workspace win)
-              :output (window-output-connector-name win)
+              :output (takeover-output-name (window-output win))
               :float (window-floating-p win)
               :float-x (window-float-x win)
               :float-y (window-float-y win)
@@ -66,8 +93,9 @@ geometry and trees are live values."
           (list
             :outputs
             (loop for out in (all-outputs-sorted)
-                  collect (cons (output-connector-name out)
-                                (gethash out *output-workspace*)))
+                  for name = (takeover-output-name out)
+                  when name
+                    collect (cons name (gethash out *output-workspace*)))
             :windows
             (loop for win in (all-windows)
                   when (window-identifier win)
@@ -77,14 +105,15 @@ geometry and trees are live values."
               (and f (window-identifier f)))
             :trees
             (loop for out in (all-outputs-sorted)
-                  append (loop for ws from 1 to (workspace-count out)
-                                for tree = (ignore-errors
-                                             (frame-tree-for out ws))
-                                when (and tree
-                                          (frame-tree-has-windows tree))
-                                  collect (cons (cons (output-connector-name out)
-                                                      ws)
-                                                (frame-tree-to-sexp tree)))))))
+                  for name = (takeover-output-name out)
+                  when name
+                    append (loop for ws from 1 to (workspace-count out)
+                                 for tree = (ignore-errors
+                                              (frame-tree-for out ws))
+                                 when (and tree
+                                           (frame-tree-has-windows tree))
+                                   collect (cons (cons name ws)
+                                                 (frame-tree-to-sexp tree)))))))
     (handler-case
         (let ((path (takeover-state-path)))
           (ensure-directories-exist path)
@@ -108,7 +137,8 @@ geometry and trees are live values."
   "Read the takeover file at boot. Missing or unreadable means a
 fresh boot (or a crash) — normal behavior, no takeover."
   (setf *takeover-state* nil
-        *takeover-manage-passes* 0)
+        *takeover-manage-passes* 0
+        *takeover-wait-start* nil)
   (handler-case
       (when (probe-file (takeover-state-path))
         (with-open-file (s (takeover-state-path))
@@ -123,8 +153,14 @@ fresh boot (or a crash) — normal behavior, no takeover."
   "Forget the takeover entirely — applied, or too old to matter.
 The file is deleted so a later fresh boot sees nothing."
   (setf *takeover-state* nil
-        *takeover-manage-passes* 0)
+        *takeover-manage-passes* 0
+        *takeover-wait-start* nil)
   (ignore-errors (delete-file (takeover-state-path))))
+
+(defun saved-outputs-awaited-p ()
+  "True while a takeover is unapplied, so a restore may still be
+waiting on connector names."
+  (and *takeover-state* t))
 
 (defun find-output-by-wl-name (name)
   "The output whose wl_output global name is NAME, or NIL. The name
@@ -142,6 +178,26 @@ integer KEY is a wl_output global name, as older files record it
       (find-output-by-wl-name key)
       (find-output-by-connector key)))
 
+(defun takeover-tree-numbers (sexp)
+  "The window numbers a dumped frame tree SEXP holds, in frame order."
+  (if (eq (first sexp) :frame)
+      (copy-list (cddr sexp))
+      (append (takeover-tree-numbers (fourth sexp))
+              (takeover-tree-numbers (fifth sexp)))))
+
+(defun takeover-entry-output (entry)
+  "The output key takeover ENTRY was saved under: its :output, or, for
+an entry with none, as older files write them, the key of the saved
+tree that holds its :number. NIL when neither names one."
+  (or (getf entry :output)
+      (let ((number (getf entry :number)))
+        (and number
+             (car (car (find-if (lambda (tree-entry)
+                                  (member number
+                                          (takeover-tree-numbers
+                                           (cdr tree-entry))))
+                                (getf *takeover-state* :trees))))))))
+
 (defun takeover-restore-output-workspaces ()
   "Boot-time: put every output back on the workspace it was
 showing, before the first layout renders. Missing outputs (a
@@ -155,28 +211,45 @@ monitor unplugged mid-swap) are skipped."
           (format t "~&; Rhizome: takeover: output ~A → workspace ~D~%"
                   (car pair) (cdr pair)))))))
 
+(defun restore-takeover-output (win key)
+  "Put WIN on the output takeover KEY names (FIND-SAVED-OUTPUT), as
+RESTORE-WINDOW-OUTPUT does for a connector name. Return the output
+WIN ends on."
+  (let ((output (find-saved-output key)))
+    (restore-window-output win (and output (output-connector-name output)))))
+
+(defun on-saved-output-p (win key)
+  "True when WIN is on the output takeover KEY names
+(FIND-SAVED-OUTPUT); a connector name compares without case."
+  (let ((output (find-saved-output key)))
+    (and output (eq output (window-output win)) t)))
+
 (defun restore-takeover-placement (win)
   "Per-window restore, called from the :identifier handler AFTER
 the remembered placements and config rules (the live session
 arrangement wins over both). Applies workspace, floating
 geometry, and minimized state. The recorded output wins when it is
-registered; see RESTORE-WINDOW-OUTPUT."
+registered; see RESTORE-TAKEOVER-OUTPUT."
   (when (and *takeover-state* (window-identifier win))
     (let* ((entry (cdr (assoc (window-identifier win)
                                (getf *takeover-state* :windows)
                                :test #'equal))))
       (when entry
         (handler-case
-            (progn
+            (let ((saved (takeover-entry-output entry)))
               ;; Stamp the output so the manage pass adopts the
               ;; window onto its remembered output and workspace,
               ;; not the current ones
-              (restore-window-output win (getf entry :output))
+              (restore-takeover-output win saved)
               (when (and (integerp (getf entry :workspace))
                          (<= 1 (getf entry :workspace)))
                 (assign-window-workspace
-                  win (fit-saved-workspace (getf entry :workspace)
-                                           (window-output win))))
+                  win (fit-saved-workspace
+                       (getf entry :workspace) (window-output win)
+                       ;; While heads are unnamed, settle fits it
+                       ;; again and logs any clamp that still applies
+                       (not (and *output-manager*
+                                 (output-names-pending-p))))))
               (when (getf entry :minimized)
                 (setf (window-minimized-p win) t))
               (when (getf entry :float)
@@ -191,34 +264,104 @@ registered; see RESTORE-WINDOW-OUTPUT."
                 (when (getf entry :float-height)
                   (setf (window-float-height win) (getf entry :float-height))))
               (request-manage-dirty)
-              (format t "~&; Rhizome: takeover: ~A → output ~A workspace ~A~%"
+              (format t "~&; Rhizome: takeover: ~A → output ~A~:[~; (pending)~] workspace ~A~%"
                       (window-identifier win)
-                      (window-output-connector-name win)
+                      (or saved (window-output-connector-name win))
+                      (and saved (not (on-saved-output-p win saved)))
                       (getf entry :workspace)))
           (error (e)
             (format t "~&; Rhizome: takeover placement failed: ~A~%" e)))))))
 
 ;;; --- Settle detection and tree/focus application ---
 
+(defun takeover-unresolved-connectors ()
+  "The connector names the takeover state records, for outputs,
+windows and trees, that resolve to no registered output, without
+duplicates. Non-string names from older files are ignored."
+  (let ((names (append (mapcar #'car (getf *takeover-state* :outputs))
+                       (loop for pair in (getf *takeover-state* :windows)
+                             collect (getf (cdr pair) :output))
+                       (mapcar #'caar (getf *takeover-state* :trees)))))
+    (remove-duplicates
+     (remove-if (lambda (name)
+                  (or (not (stringp name))
+                      (find-output-by-connector name)))
+                names)
+     :test #'equal :from-end t)))
+
+(defun takeover-wait-expired-p ()
+  "True once *OUTPUT-NAME-WAIT-SECONDS* have passed since the first
+manage pass of the takeover now waiting."
+  (and *takeover-wait-start*
+       (>= (- (get-internal-real-time) *takeover-wait-start*)
+           (* *output-name-wait-seconds* internal-time-units-per-second))))
+
 (defun takeover-settled-p ()
-  "Whether every takeover window has re-registered (or enough
-manage passes passed — windows closed during the gap never
-return)."
-  (incf *takeover-manage-passes*)
+  "Whether the takeover can be applied: every takeover window has
+re-registered (or more than 5 manage passes went by; windows closed
+during the gap never return), and every output the state names by
+connector name resolves. An integer key, a wl_output name, never holds
+the wait: FIND-SAVED-OUTPUT resolves it by that name, and
+TAKEOVER-UNRESOLVED-CONNECTORS skips it. An output that does not
+resolve is waited for while an output manager is bound and connector
+names are not yet known, for at most *OUTPUT-NAME-PASS-LIMIT* passes.
+Either wait ends once *OUTPUT-NAME-WAIT-SECONDS* have passed since the
+first pass. Settling with an output unresolved logs its connector
+name."
+  (when (= (incf *takeover-manage-passes*) 1)
+    (setf *takeover-wait-start* (get-internal-real-time)))
   (let ((ids (loop for pair in (getf *takeover-state* :windows)
-                   collect (car pair))))
+                   collect (car pair)))
+        (expired (takeover-wait-expired-p)))
     ;; 5 passes is enough: phantom IDs (stale files, test
     ;; windows that no longer exist) will never re-register, and
     ;; 30 passes of waiting on them meant stale state lingered
     ;; across WM restarts — placing windows on the wrong
     ;; workspace (the 2026-11-04 MOD+D bug)
-    (or (> *takeover-manage-passes* 5)
-        (every (lambda (id)
-                 (find id (loop for w being the hash-values of *windows*
-                                when (window-identifier w)
-                                  collect (window-identifier w))
-                       :test #'equal))
-               ids))))
+    (when (or (> *takeover-manage-passes* 5)
+              expired
+              (every (lambda (id)
+                       (find id (loop for w being the hash-values of *windows*
+                                      when (window-identifier w)
+                                        collect (window-identifier w))
+                             :test #'equal))
+                     ids))
+      (let ((unresolved (takeover-unresolved-connectors)))
+        (cond ((null unresolved) t)
+              ;; With no output manager no head is ever named
+              ((or (null *output-manager*) (not (output-names-pending-p)))
+               (format t "~&; Rhizome: takeover: no output ~{~A~^, ~}~%"
+                       unresolved)
+               t)
+              ((or expired
+                   (> *takeover-manage-passes* *output-name-pass-limit*))
+               (format t "~&; Rhizome: takeover: outputs unresolved ~:[after ~D passes~;when time ran out~*~]: ~{~A~^, ~}~%"
+                       expired (1- *takeover-manage-passes*) unresolved)
+               t))))))
+
+(defun takeover-manage-pass ()
+  "The takeover step of a manage pass: apply the waiting takeover once
+it has settled (TAKEOVER-SETTLED-P). An error abandons the takeover:
+it is logged and the state consumed, so no later pass retries it. A
+manage pass is then requested for the windows already placed."
+  (when *takeover-state*
+    (handler-case
+        (when (takeover-settled-p)
+          (apply-takeover-trees))
+      (error (e)
+        (format t "~&; Rhizome: takeover abandoned: ~A~%" e)
+        (consume-takeover-state)
+        (request-manage-dirty)))))
+
+(defun takeover-wait-drain ()
+  "Request a manage pass when a takeover is still unapplied past
+*OUTPUT-NAME-WAIT-SECONDS* and none is pending, so an idle session
+still settles it. Called once per main-loop iteration."
+  (when (and *takeover-state*
+             *wm-proxy*
+             (not *pending-manage*)
+             (takeover-wait-expired-p))
+    (request-manage-dirty)))
 
 (defun translate-tree-numbers (sexp number-map)
   "Rewrite a dump sexp's window numbers through NUMBER-MAP
@@ -239,15 +382,16 @@ options, such as the :user mark, carry through unchanged."
                (nthcdr 5 sexp)))))
 
 (defun settle-takeover-window (win entry)
-  "Put WIN, restored from takeover ENTRY, on its saved output now that
-connector names are known, and fit its saved workspace to the output
-it ends on: the per-screen count there, not the count of the output
-it arrived on. WIN leaves the frame it holds when its workspace
-changes."
-  (let ((saved (getf entry :output))
+  "Put WIN, restored from takeover ENTRY, on its saved output once the
+takeover settles, and fit its saved workspace to the output it ends
+on: the per-screen count there, not the count of the output it
+arrived on. When the saved output is still unresolved, because its
+head is gone or the wait ran out before the head was named, WIN keeps
+its output. WIN leaves the frame it holds when its workspace changes."
+  (let ((saved (takeover-entry-output entry))
         (workspace (getf entry :workspace)))
     (when saved
-      (restore-window-output win saved))
+      (restore-takeover-output win saved))
     (let ((output (window-output win)))
       (when (and output (integerp workspace) (<= 1 workspace))
         (let ((fitted (fit-saved-workspace workspace output)))
@@ -283,6 +427,9 @@ restore focus, then consume the takeover state."
         (let* ((key (car tree-entry))
                (out (find-saved-output (car key)))
                (ws (cdr key)))
+          (unless out
+            (format t "~&; Rhizome: takeover tree skipped: no output ~A~%"
+                    (car key)))
           (when (and out ws)
             (handler-case
                 (progn
