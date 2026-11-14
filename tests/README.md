@@ -311,6 +311,12 @@ stubbed river requests. Run with:
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
+- `config-merge.lisp` - config merging: two config plists merge key by
+  key at any depth, keyword values included, so a group named in an
+  override keeps the keys the override leaves out; bar module lists,
+  `:new-window` preference lists, and window rules replace wholesale,
+  an icons module or a function symbol included; `configure` of
+  `:pointer` keeps `:warp-on-switch`.
 - `layout-rule-frames.lisp` - a window rule's :layout: the rule's
   workspace stores the layout and its frame tree is rebuilt from the
   layout's template, with the matching window in it even before it

@@ -28,6 +28,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              keymap-layers key-sequences key-grabs key-names shm-buffers modules bar-adoption network-menu bt-module bar-reserved-per-output \
              module-sources output-rules-by-name output-hotplug find-output-pointer border-colours \
              ipc-socket-path ipc-command-args example-config layout-rule-frames \
+             config-merge \
              ipc-reply-printing ipc-reply-frame-tree ipc-reply-framing ipc-request-decoding \
              ipc-client-lifecycle ipc-slow-client ipc-client-idle \
              compositor-loss launch-directory bar-launch-core \
