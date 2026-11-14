@@ -73,11 +73,14 @@ original, #32)."
           (and raw (princ-to-string raw))))))
 
 (defun find-output-by-connector (name)
-  "The output whose connector name is NAME (case ignored), or NIL."
-  (find-if (lambda (output)
-             (let ((connector (output-connector-name output)))
-               (and connector (string-equal connector name))))
-           (all-outputs)))
+  "The output whose connector name is NAME (case ignored), or NIL. A
+NAME that is not a string, such as a numeric wl_output name from an
+older saved file, matches nothing."
+  (and (stringp name)
+       (find-if (lambda (output)
+                  (let ((connector (output-connector-name output)))
+                    (and connector (string-equal connector name))))
+                (all-outputs))))
 
 (defun workspace-screen-config (output)
   "The (:workspaces :screens) plist for OUTPUT's connector, or NIL."

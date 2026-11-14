@@ -46,10 +46,10 @@ are not worth serializing)."
 
 (defun takeover-window-entry (win)
   "WIN's takeover entry, keyed by its stable identifier. :output is
-the wl_output name of WIN's output, or NIL."
+the connector name of WIN's output, or NIL."
   (cons (window-identifier win)
         (list :workspace (window-workspace win)
-              :output (window-output-wl-name win)
+              :output (window-output-connector-name win)
               :float (window-floating-p win)
               :float-x (window-float-x win)
               :float-y (window-float-y win)
@@ -66,7 +66,7 @@ geometry and trees are live values."
           (list
             :outputs
             (loop for out in (all-outputs-sorted)
-                  collect (cons (output-wl-output-name out)
+                  collect (cons (output-connector-name out)
                                 (gethash out *output-workspace*)))
             :windows
             (loop for win in (all-windows)
@@ -82,7 +82,7 @@ geometry and trees are live values."
                                              (frame-tree-for out ws))
                                 when (and tree
                                           (frame-tree-has-windows tree))
-                                  collect (cons (cons (output-wl-output-name out)
+                                  collect (cons (cons (output-connector-name out)
                                                       ws)
                                                 (frame-tree-to-sexp tree)))))))
     (handler-case
@@ -127,11 +127,20 @@ The file is deleted so a later fresh boot sees nothing."
   (ignore-errors (delete-file (takeover-state-path))))
 
 (defun find-output-by-wl-name (name)
-  "The output whose wl_output name is NAME (the stable key across
-a swap; proxies are not)."
+  "The output whose wl_output global name is NAME, or NIL. The name
+holds for the life of one river session only."
   (find name (loop for out being the hash-values of *outputs*
                    collect out)
         :key #'output-wl-output-name :test #'equal))
+
+(defun find-saved-output (key)
+  "The registered output a takeover :outputs or :trees KEY names, or
+NIL. A string KEY is a connector name (FIND-OUTPUT-BY-CONNECTOR). An
+integer KEY is a wl_output global name, as older files record it
+(FIND-OUTPUT-BY-WL-NAME); river keeps those names across a WM swap."
+  (if (integerp key)
+      (find-output-by-wl-name key)
+      (find-output-by-connector key)))
 
 (defun takeover-restore-output-workspaces ()
   "Boot-time: put every output back on the workspace it was
@@ -139,7 +148,7 @@ showing, before the first layout renders. Missing outputs (a
 monitor unplugged mid-swap) are skipped."
   (when *takeover-state*
     (dolist (pair (getf *takeover-state* :outputs))
-      (let ((out (find-output-by-wl-name (car pair))))
+      (let ((out (find-saved-output (car pair))))
         (when (and out (integerp (cdr pair)) (<= 1 (cdr pair)))
           (setf (gethash out *output-workspace*)
                 (fit-saved-workspace (cdr pair) out))
@@ -184,7 +193,8 @@ registered; see RESTORE-WINDOW-OUTPUT."
               (request-manage-dirty)
               (format t "~&; Rhizome: takeover: ~A → output ~A workspace ~A~%"
                       (window-identifier win)
-                      (window-output-wl-name win) (getf entry :workspace)))
+                      (window-output-connector-name win)
+                      (getf entry :workspace)))
           (error (e)
             (format t "~&; Rhizome: takeover placement failed: ~A~%" e)))))))
 
@@ -249,6 +259,10 @@ changes."
   "The settled moment: rebuild every workspace's frame tree and
 restore focus, then consume the takeover state."
   (when *takeover-state*
+    ;; Heads unnamed at boot may be named by now. A head can still be
+    ;; unnamed when the wait ends or with no output manager; an output
+    ;; saved under that head's connector name is then skipped
+    (takeover-restore-output-workspaces)
     (let ((number-map (make-hash-table)))
       ;; old-number → new-number, through identifiers. A window whose
       ;; output was not yet registered when it re-registered moves to
@@ -267,7 +281,7 @@ restore focus, then consume the takeover state."
                        (window-number win)))
       (dolist (tree-entry (getf *takeover-state* :trees))
         (let* ((key (car tree-entry))
-               (out (find-output-by-wl-name (car key)))
+               (out (find-saved-output (car key)))
                (ws (cdr key)))
           (when (and out ws)
             (handler-case

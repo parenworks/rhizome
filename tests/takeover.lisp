@@ -48,7 +48,14 @@
            (*workspace-count* 4)
            (out (make-instance 'rhizome-output :proxy :tk-out
                                :width 800 :height 600)))
-      (setf (output-wl-output-name out) "DP-1")
+      (setf (output-wl-output-name out) 61
+            *display-modes* (make-hash-table :test 'equal)
+            *display-heads* (make-hash-table :test 'equal)
+            (gethash :tk-mode *display-modes*)
+            (list :width 800 :height 600 :refresh 60000)
+            (gethash :tk-head *display-heads*)
+            (list :head :tk-head :name "DP-1" :enabled t
+                  :position (cons 0 0) :current-mode :tk-mode :scale 1))
       (reset)
       (setf (gethash :tk-out *outputs*) out
             (gethash out *output-workspace*) 3)
@@ -155,6 +162,7 @@
                (fresh-wm ()
                  (reset)
                  (setf *outputs* (make-hash-table)
+                       *display-heads* (make-hash-table :test 'equal)
                        *frame-trees* (make-hash-table :test 'equal)
                        *current-frames* (make-hash-table :test 'equal)
                        *seats* (make-hash-table)))
@@ -220,17 +228,30 @@
     (let ((*takeover-state-path* #P"/tmp/rhizome-test-takeover-heads.sexp")
           (*workspace-count* 4)
           (*selected-output* nil))
-      (labels ((head (proxy name x)
+      (labels ((head (proxy name x &optional (wl-name (+ 59 (floor x 1920))))
+                 ;; A river output named by its numeric wl_output
+                 ;; global, and the output-manager head carrying its
+                 ;; connector name at the same position and size
                  (let ((out (make-instance 'rhizome-output :proxy proxy
                                            :x x :y 0
-                                           :width 1920 :height 1080)))
-                   (setf (output-wl-output-name out) name
+                                           :width 1920 :height 1080))
+                       (mode (list proxy :mode))
+                       (display-head (list proxy :head)))
+                   (setf (output-wl-output-name out) wl-name
                          (gethash proxy *outputs*) out
-                         (gethash out *output-workspace*) 1)
+                         (gethash out *output-workspace*) 1
+                         (gethash mode *display-modes*)
+                         (list :width 1920 :height 1080 :refresh 60000)
+                         (gethash display-head *display-heads*)
+                         (list :head display-head :name name :enabled t
+                               :position (cons x 0)
+                               :current-mode mode :scale 1))
                    out))
                (fresh-wm ()
                  (reset)
                  (setf *outputs* (make-hash-table)
+                       *display-heads* (make-hash-table :test 'equal)
+                       *display-modes* (make-hash-table :test 'equal)
                        *frame-trees* (make-hash-table :test 'equal)
                        *current-frames* (make-hash-table :test 'equal)
                        *seats* (make-hash-table)
@@ -272,10 +293,14 @@
                (kitty (new-window :new-kitty "kitty-id" 6)))
           (let ((*standard-output* (make-broadcast-stream)))
             (load-takeover-state))
-          (ok "each window entry records its output by wl_output name"
+          (ok "each window entry records its output by connector name"
               (list (getf (entry "firefox-id") :output)
                     (getf (entry "kitty-id") :output))
               '("HDMI-A-1" "DVI-D-1"))
+          (ok "output workspaces and trees are keyed by connector name"
+              (list (mapcar #'car (getf *takeover-state* :outputs))
+                    (mapcar #'caar (getf *takeover-state* :trees)))
+              '(("HDMI-A-1" "DVI-D-1") ("HDMI-A-1" "DVI-D-1")))
           (ok "the first output is DVI in the successor"
               (eq (first (all-outputs)) dvi) t)
           ;; firefox arrived on DVI (an arrival output, or a stamp
@@ -298,6 +323,51 @@
               (tree-windows hdmi 1) (list firefox))
           (ok "DVI's workspace 1 tree holds kitty only"
               (tree-windows dvi 1) (list kitty)))
+
+        ;; A full river restart between write and read: river hands
+        ;; out new wl_output global names, here swapped between the
+        ;; heads, and each window still lands on its own head
+        (let ((*takeover-state-path*
+                #P"/tmp/rhizome-test-takeover-restart.sexp"))
+          (fresh-wm)
+          (let* ((hdmi (head :pre-hdmi "HDMI-A-1" 0 59))
+                 (dvi (head :pre-dvi "DVI-D-1" 1920 60))
+                 (firefox (new-window :pre-ff "firefox-id" 1))
+                 (kitty (new-window :pre-kitty "kitty-id" 2)))
+            (setf (window-output firefox) hdmi
+                  (window-output kitty) dvi
+                  (gethash firefox *window-workspace*) 1
+                  (gethash kitty *window-workspace*) 1
+                  (gethash dvi *output-workspace*) 3)
+            (frame-push-window firefox (frame-tree-for hdmi 1))
+            (frame-push-window kitty (frame-tree-for dvi 1))
+            (ignore-errors (delete-file *takeover-state-path*))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (write-takeover-state)))
+          (fresh-wm)
+          (let* ((hdmi (head :post-hdmi "HDMI-A-1" 0 60))
+                 (dvi (head :post-dvi "DVI-D-1" 1920 59))
+                 (firefox (new-window :post-ff "firefox-id" 7))
+                 (kitty (new-window :post-kitty "kitty-id" 8)))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (load-takeover-state)
+              (takeover-restore-output-workspaces)
+              (restore-takeover-placement firefox)
+              (restore-takeover-placement kitty))
+            (ok "after a river restart firefox lands on HDMI and kitty on DVI"
+                (list (eq (window-output firefox) hdmi)
+                      (eq (window-output kitty) dvi))
+                '(t t))
+            (ok "after a river restart DVI shows its own workspace"
+                (list (gethash hdmi *output-workspace*)
+                      (gethash dvi *output-workspace*))
+                '(1 3))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (apply-takeover-trees))
+            (ok "after a river restart each head's tree holds its own window"
+                (list (tree-windows hdmi 1) (tree-windows dvi 1))
+                (list (list firefox) (list kitty))))
+          (ignore-errors (delete-file *takeover-state-path*)))
 
         ;; A window that re-registered before its output was known
         ;; moves to that output when the trees are applied
@@ -327,22 +397,59 @@
         (let* ((dvi (head :fb-dvi "DVI-D-1" 1920))
                (hdmi (head :fb-hdmi "HDMI-A-1" 0))
                (old (new-window :fb-old "old-format-id" 1))
-               (gone (new-window :fb-gone "gone-output-id" 2)))
-          (declare (ignorable dvi))
+               (gone (new-window :fb-gone "gone-output-id" 2))
+               (numeric (new-window :fb-numeric "numeric-id" 3)))
           (setf *selected-output* hdmi
                 *takeover-state*
                 (list :windows '(("old-format-id" :workspace 2 :number 1)
                                  ("gone-output-id" :workspace 3 :number 2
-                                  :output "DP-9"))))
+                                  :output "DP-9")
+                                 ("numeric-id" :workspace 4 :number 3
+                                  :output 60))))
           (let ((*standard-output* (make-broadcast-stream)))
             (restore-takeover-placement old)
-            (restore-takeover-placement gone))
+            (restore-takeover-placement gone)
+            (restore-takeover-placement numeric))
+          (ok "a numeric output key from an older file is treated as absent"
+              (list (eq (window-output numeric) hdmi)
+                    (eq (window-output numeric) dvi)
+                    (window-workspace numeric))
+              '(t nil 4))
           (ok "an old-format entry lands on the current output"
               (list (eq (window-output old) hdmi) (window-workspace old))
               '(t 2))
           (ok "an absent recorded output falls back to the current output"
               (list (eq (window-output gone) hdmi) (window-workspace gone))
               '(t 3)))
+
+        ;; A takeover file keyed by wl_output name, as an older build
+        ;; wrote it: river keeps those names across a WM swap, so the
+        ;; output workspaces and the trees still restore
+        (fresh-wm)
+        (let* ((hdmi (head :num-hdmi "HDMI-A-1" 0 59))
+               (dvi (head :num-dvi "DVI-D-1" 1920 60))
+               (firefox (new-window :num-ff "firefox-id" 3))
+               (kitty (new-window :num-kitty "kitty-id" 4)))
+          (setf *selected-output* hdmi
+                (window-output kitty) dvi
+                *takeover-state*
+                (list :outputs '((59 . 2) (60 . 3))
+                      :windows '(("firefox-id" :workspace 2 :number 1)
+                                 ("kitty-id" :workspace 3 :number 2))
+                      :trees '(((59 . 2) . (:frame (:rect 0 0 1920 1080) 1))
+                               ((60 . 3) . (:frame (:rect 0 0 1920 1080) 2)))))
+          (let ((*standard-output* (make-broadcast-stream)))
+            (takeover-restore-output-workspaces)
+            (restore-takeover-placement firefox)
+            (restore-takeover-placement kitty)
+            (apply-takeover-trees))
+          (ok "a file keyed by wl_output name restores each output's workspace"
+              (list (gethash hdmi *output-workspace*)
+                    (gethash dvi *output-workspace*))
+              '(2 3))
+          (ok "a file keyed by wl_output name restores each tree"
+              (list (tree-windows hdmi 2) (tree-windows dvi 3))
+              (list (list firefox) (list kitty))))
 
         ;; window-state.sexp: the remembered output comes back too
         (fresh-wm)
@@ -355,7 +462,7 @@
                 (gethash closing *window-workspace*) 2)
           (let ((*standard-output* (make-broadcast-stream)))
             (remember-window-state closing))
-          (ok "window-state records the output by wl_output name"
+          (ok "window-state records the output by connector name"
               (getf (gethash "remembered-id" *window-state*) :output)
               "HDMI-A-1")
           (let ((again (new-window :ws-again "remembered-id" 2))
