@@ -363,3 +363,7 @@ stubbed river requests. Run with:
   change, teardown when the window tiles, goes fullscreen or closes,
   a press on the strip starting a move, and a float with a strip kept
   below the bar.
+- `scratchpads.lisp` - the scratchpad module and the minimize paths:
+  hiding a scratchpad, a client's minimize request, and the window
+  menu's Minimize each send one river hide in the next render pass;
+  showing a scratchpad and the menu's Restore each send one show.
