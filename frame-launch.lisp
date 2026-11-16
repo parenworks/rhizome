@@ -108,10 +108,10 @@ command cannot start."
           nil)))))
 
 (defun launch-target-assert (win claim)
-  "Put WIN on CLAIM's output and workspace."
-  (setf (window-output win) (launch-claim-output claim)
-        (window-minimized-p win) nil)
-  (assign-window-workspace win (launch-claim-workspace claim)))
+  "Put WIN on CLAIM's output and workspace, restoring it when minimized."
+  (setf (window-output win) (launch-claim-output claim))
+  (assign-window-workspace win (launch-claim-workspace claim))
+  (restore-window win))
 
 (defun launch-claim-match (win)
   "Give WIN the oldest live claim whose process WIN's pid descends from,

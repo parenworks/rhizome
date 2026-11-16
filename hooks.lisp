@@ -11,10 +11,15 @@
 ;;; Available hooks:
 ;;;   :window-created      (win)
 ;;;   :window-closed       (win)
-;;;   :window-resized      (win width height)  ; the client committed a size
+;;;   :window-resized      (win width height)  ; every :dimensions event,
+;;;                                            ; the size changed or not
 ;;;   :window-minimized    (win)  ; minimize-window: a hide, a client's
 ;;;                               ; request, or the menu's Minimize
-;;;   :window-restored     (win)  ; restore-window: the menu's Restore
+;;;   :window-restored     (win)  ; restore-window: the menu's Restore or
+;;;                               ; Move to workspace, a move to another
+;;;                               ; workspace or output, a window rule,
+;;;                               ; a remembered placement, a scratchpad
+;;;                               ; show, or a launch into a frame
 ;;;   :focus-changed       (win)
 ;;;   :layout-changed      (output layout-name)
 ;;;   :workspace-changed  (workspace output)  ; 1-based, as the Lisp API;

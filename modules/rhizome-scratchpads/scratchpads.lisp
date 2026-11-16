@@ -129,7 +129,7 @@ the frame is larger than the area (scratchpad-fit-usable-area)."
   (let ((win (getf state :window)))
     (when (and win (gethash (window-proxy win) *windows*))
       ;; Un-minimize; the next render pass sends river's show
-      (setf (window-minimized-p win) nil)
+      (restore-window win)
       (unless (window-floating-p win)
         (multiple-value-bind (x y) (scratchpad-centre-position win)
           (float-window win :x x :y y))
