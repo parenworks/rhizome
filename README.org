@@ -510,7 +510,8 @@ bad hook never breaks others or the WM.
 Available hooks: =:window-created= (win), =:window-closed= (win),
 =:focus-changed= (win), =:layout-changed= (output layout-name),
 =:workspace-changed= (workspace output), =:output-created= (output),
-=:window-resized= (win width height).
+=:window-resized= (win width height), =:window-minimized= (win),
+=:window-restored= (win).
 Also: =remove-hook=, =clear-hook=, =list-hooks=, =run-hook=.
 
 ** IPC — the stumpish equivalent
