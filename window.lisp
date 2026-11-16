@@ -684,6 +684,98 @@ sequence (flush-close-requests)."
       (push win *pending-close-requests*))
     t))
 
+(defparameter *kill-client-signals* '((:term . 15) (:kill . 9))
+  "Signals kill-client sends, as (keyword . Linux signal number).")
+
+(defun send-process-signal (pid signo)
+  "Send signal number SIGNO to process PID with kill(2). Return 0 on
+success and -1 on failure."
+  (cffi:foreign-funcall "kill" :int pid :int signo :int))
+
+(defun socket-peer-pid (fd)
+  "Return the process id of the peer on Unix socket FD, read with
+getsockopt SO_PEERCRED, or NIL when the call fails or reports no
+process. SOL_SOCKET 1 and SO_PEERCRED 17 are the Linux asm-generic
+values (x86-64 and arm64, for example), and struct ucred holds pid,
+uid, and gid as 32-bit integers. On MIPS, SPARC, and Alpha the call
+fails, and the compositor check is skipped. On PowerPC option 17 is
+SO_SNDLOWAT: the call succeeds and returns 1 in place of a pid, which
+kill-client-refusal already refuses as id 1 or lower."
+  (cffi:with-foreign-objects ((cred :int32 3) (len :uint32))
+    (setf (cffi:mem-ref len :uint32) (* 3 4))
+    (and (zerop (cffi:foreign-funcall "getsockopt"
+                                      :int fd :int 1 :int 17
+                                      :pointer cred :pointer len :int))
+         (let ((pid (cffi:mem-aref cred :int32 0)))
+           (and (plusp pid) pid)))))
+
+(defvar *compositor-pid-cache* nil
+  "(DISPLAY . PID): the compositor's process id, or NIL, as DISPLAY's
+socket reported it. Each connection is asked once.")
+
+(defun compositor-pid ()
+  "Return the process id of the compositor at the other end of
+*DISPLAY*'s Wayland socket, or NIL when there is no display or the
+socket does not report one. Cache the answer, NIL included, for the
+current display."
+  (let ((display *display*)
+        (cache *compositor-pid-cache*))
+    (if (and display cache (eq (car cache) display))
+        (cdr cache)
+        (let* ((fd (and display (display-socket-fd display)))
+               (pid (and fd (socket-peer-pid fd))))
+          (when display
+            (setf *compositor-pid-cache* (cons display pid)))
+          pid))))
+
+(defun kill-client-refusal (pid signal)
+  "The reason kill-client refuses to send SIGNAL to PID, or NIL."
+  (cond ((not (assoc signal *kill-client-signals*))
+         (format nil "unknown signal ~S" signal))
+        ((not (integerp pid)) "the window has no process id")
+        ((<= pid 1) (format nil "process id ~D is not a client" pid))
+        ((= pid (cffi:foreign-funcall "getpid" :int))
+         (format nil "process id ~D is the window manager" pid))
+        ((eql pid (compositor-pid))
+         (format nil "process id ~D is the compositor" pid))
+        ((= pid (cffi:foreign-funcall "getppid" :int))
+         (format nil "process id ~D is the window manager's parent process"
+                 pid))
+        ((not (probe-file (format nil "/proc/~D/" pid)))
+         (format nil "no process ~D" pid))))
+
+(defun kill-client (win &key (signal :term))
+  "Send SIGNAL, :term (the default) or :kill, to the process that owns
+WIN, and return T.
+The process id comes from river's unreliable_pid event: it may be stale,
+and the number may since belong to another process. Killing the process
+ends every window it owns.
+Send nothing and return NIL when:
+  - the id is unknown, or 1 or lower;
+  - the id is the window manager's own;
+  - the id is the compositor's, as the Wayland socket's peer
+    credentials report it (skipped when the socket reports none);
+  - the id is the window manager's parent process, which is the
+    session's respawn loop when one runs rhizome;
+  - /proc has no entry for the id;
+  - SIGNAL is neither :term nor :kill.
+Return NIL too when kill(2) fails. On every NIL return, log the
+reason and show it in a message."
+  (let* ((pid (and win (window-unreliable-pid win)))
+         (refusal (kill-client-refusal pid signal)))
+    (cond (refusal
+           (format t "~&; Rhizome: kill refused: ~A~%" refusal)
+           (message "kill refused: ~A" refusal)
+           nil)
+          ((zerop (send-process-signal
+                   pid (cdr (assoc signal *kill-client-signals*))))
+           (format t "~&; Rhizome: sent ~A to process ~D~%" signal pid)
+           t)
+          (t
+           (format t "~&; Rhizome: kill of process ~D failed~%" pid)
+           (message "kill of process ~D failed" pid)
+           nil))))
+
 (defun decoration-mode ()
   "The configured (:windows :decorations) mode: :server (the default)
 or :client. Any value other than :client reads as :server."

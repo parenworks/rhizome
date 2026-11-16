@@ -37,6 +37,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              workspace-number-output \
              prefix-help-key \
              prefix-key-log \
+             kill-client \
              float-stacking \
              drag-cancel \
              stall-watchdog \
