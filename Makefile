@@ -21,6 +21,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              unfloat-placement \
              placement-policy split-focus grow-frame focus-on-close float-centring dialog-placement \
              frame-cycling frame-cycle-skip-empty frame-cycling-heads \
+             stumpwm-aliases \
              focus-after-capture layer-focus workspace-focus \
              workspace-modes theming bar-guard bar-hide session-icons quickwins \
              bar-pointer-routing bar-adoption-build bar-active-screen compile-clean rounded-surface \
