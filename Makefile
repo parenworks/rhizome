@@ -38,7 +38,8 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              prefix-key-log \
              float-stacking \
              drag-cancel \
-             idle-wait
+             idle-wait \
+             frame-pacing
 
 .PHONY: all build test install docs clean help
 
