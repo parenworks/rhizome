@@ -127,8 +127,8 @@ seat focused on a window of OUTPUT has its focus cleared."
             (slide (output-width output)))
         (dolist (win (windows-on-workspace output workspace))
           (unless (window-minimized-p win)
-            (animation-start win :dx (- (* dir slide)) :duration 160)))))
-
+            (animation-start win :dx (- (* dir slide))
+                                    :duration (workspace-slide-duration))))))
     (format t "~&; Rhizome: switched to workspace ~D~%" workspace)
     (message "workspace ~A" (workspace-label output workspace))
     (run-hook :workspace-changed workspace output)
