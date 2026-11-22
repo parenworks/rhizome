@@ -86,7 +86,7 @@
              (multiple-value-list (frame-outline-style))
              '(nil))
       (configure '(:theme (:frame-outline t :frame-outline-width 0)))
-      (check "width 0 switches it off"
+      (check "width 0 switches off the ring around a frame with a window"
              (multiple-value-list (frame-outline-style))
              '(nil))
       (configure '(:theme (:frame-outline t :frame-outline-width 2)))
