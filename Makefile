@@ -36,7 +36,8 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              workspace-number-output \
              prefix-help-key \
              prefix-key-log \
-             float-stacking
+             float-stacking \
+             drag-cancel
 
 .PHONY: all build test install docs clean help
 
