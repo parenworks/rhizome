@@ -612,6 +612,85 @@ stall watchdog never counts a wait as a stall."
   (note-loop-idle)
   (wait-for-display-input display seconds))
 
+(defvar *dispatch-context* nil
+  "Plist for the Wayland message being dispatched: :step (:read or
+:dispatch), :object (the sender's class name), :id, :opcode, and :event
+once read. Set rather than bound, so a handler outside the dispatch
+still reads it after the stack unwinds.")
+
+(defun dispatch-proxy-id (proxy)
+  "Return PROXY's Wayland object id, or - when the id is unbound.
+Return PROXY itself when it is not a wl-proxy."
+  (if (typep proxy 'wl:wl-proxy)
+      (handler-case (wl:wl-proxy-id proxy)
+        (unbound-slot () "-"))
+      proxy))
+
+(defun dispatch-message (sender opcode buffer)
+  "Read the message with OPCODE in BUFFER as an event of SENDER, then
+run SENDER's hooks on it. Record each step in *dispatch-context*."
+  (setf *dispatch-context*
+        (list :step :read
+              :object (class-name (class-of sender))
+              :id (dispatch-proxy-id sender)
+              :opcode opcode))
+  (let ((event (wl::%read-event sender opcode buffer)))
+    (setf (getf *dispatch-context* :step) :dispatch
+          (getf *dispatch-context* :event) (first event))
+    (wl::%dispatch-event sender event)))
+
+(defun destroyed-proxy-dropper ()
+  "Return wayflan's destroyed-proxy class and the function that drops an
+event sent to one, as two values, or NIL and NIL when the loaded
+wayflan lacks either. Both are looked up at run time: an older wayflan
+has no drop path, and dispatch-events then falls back to
+dispatch-message."
+  (let* ((package (find-package '#:xyz.shunter.wayflan.client))
+         (class-name (and package (find-symbol "WL-DESTROYED-PROXY" package)))
+         (class (and class-name (find-class class-name nil)))
+         (drop (and package (find-symbol "%DROP-EVENT" package))))
+    (if (and class drop (fboundp drop))
+        (values class drop)
+        (values nil nil))))
+
+(defun dispatch-events (display)
+  "Read DISPLAY's next event and any others already waiting, and pass
+each to dispatch-message unless it was sent to a destroyed proxy: drop
+that event and close its fds, as wl-display-dispatch-event does, or
+pass it on when wayflan has no drop path. Return the number of events
+handled. Clear *dispatch-context* after each event. An error ends the
+batch; the events still waiting are read on the next call."
+  (setf *dispatch-context* nil)
+  (multiple-value-bind (destroyed-class drop) (destroyed-proxy-dropper)
+    (do ((events 0 (1+ events)))
+        ((and (plusp events)
+              (not (wl:wl-display-listen display)))
+         events)
+      (xyz.shunter.wayflan.wire:with-incoming-message
+          ((wl::%wl-display-socket display) sender-id opcode buffer)
+        (setf *dispatch-context*
+              (list :step :read :object :unknown :id sender-id :opcode opcode))
+        (let ((sender (wl::%find-proxy! display sender-id)))
+          (if (and destroyed-class (typep sender destroyed-class))
+              (funcall drop sender opcode buffer)
+              (dispatch-message sender opcode buffer))))
+      (setf *dispatch-context* nil))))
+
+(defun report-dispatch-error (condition)
+  "Log CONDITION, signalled by event dispatch, with the message context
+in *dispatch-context*: the step, the object class and id, the opcode,
+and the event when it was read."
+  (let ((context *dispatch-context*))
+    (if context
+        (format t "~&; Rhizome: error in event dispatch (step=~(~A~) object=~(~A~) id=~A opcode=~A~@[ event=~(~A~)~]): ~A~%"
+                (getf context :step)
+                (getf context :object)
+                (getf context :id)
+                (getf context :opcode)
+                (getf context :event)
+                condition)
+        (format t "~&; Rhizome: error in event dispatch: ~A~%" condition))))
+
 (defun run ()
   "Start the rhizome window manager. Connects to the running river compositor."
   (setf *running* t
@@ -768,7 +847,7 @@ stall watchdog never counts a wait as a stall."
                (note-loop-busy)
                (handler-case
                    (when (wl:wl-display-listen display)
-                     (wl:wl-display-dispatch-event display))
+                     (dispatch-events display))
                  (error (e)
                    ;; Events for proxies destroyed with their output arrive
                    ;; in a late stream after an unplug; each is CONSUMED
@@ -779,7 +858,7 @@ stall watchdog never counts a wait as a stall."
                                 (search "WL-DESTROYED-PROXY"
                                         (princ-to-string e)))
                      (setf *dispatch-error-logged-p* t)
-                     (format t "~&; Rhizome: error in event dispatch: ~A~%" e))))
+                     (report-dispatch-error e))))
                ;; River gone: stop, or the loop sleeps on a dead socket
                (when (display-connection-lost-p display)
                  (format t "~&; Rhizome: compositor connection lost~%")
