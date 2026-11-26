@@ -333,6 +333,39 @@ HEIGHT on OUT; its float position as (X Y)."
                                  800 500)
           (list (+ ux 100) (+ uy 100))))))
 
+(defun check-show-follows-view ()
+  ;; Hidden on workspace 1, shown while the output shows workspace 4
+  (fresh)
+  (let ((out (mk-out :sp-view)))
+    (setf *selected-output* out)
+    (let ((win (mk-float :sp-view-win out)))
+      (setf (window-minimized-p win) t
+            (gethash "term" *scratchpads*)
+            (list :window win :command "foot" :visible nil)
+            (gethash out *output-workspace*) 4)
+      (toggle-scratchpad "term")
+      (ok "a scratchpad shows on the workspace its output shows"
+          (window-workspace win) 4)
+      (ok "a scratchpad shown on another workspace renders there"
+          (and (member win (float-render-decisions out nil)) t) t)))
+  ;; Hidden on the left output, shown while the right one is current
+  (fresh)
+  (let* ((left (mk-out :sp-view-left))
+         (right (mk-out :sp-view-right :x 1920 :width 2560 :height 1440)))
+    (setf (gethash right *output-workspace*) 2
+          *selected-output* right)
+    (let ((win (mk-float :sp-view-moved left)))
+      (setf (window-minimized-p win) t
+            (gethash "term" *scratchpads*)
+            (list :window win :command "foot" :visible nil))
+      (toggle-scratchpad "term")
+      (ok "a scratchpad shows on the current output"
+          (list (eq (window-output win) right) (window-workspace win))
+          (list t 2))
+      (ok "a scratchpad moved to another output keeps its offset there"
+          (list (window-float-x win) (window-float-y win))
+          (list 2020 100)))))
+
 (defun with-decorations (thunk)
   "Call THUNK with a 36 pixel bar on every output and 25 pixel
 titlebars on floats; restore both afterwards."
@@ -652,6 +685,7 @@ focused border on every side, and a 25 pixel titlebar above."
                  check-centring
                  check-centre-on-first-size
                  check-show-keeps-scratchpad-on-output
+                 check-show-follows-view
                  check-decorated-frame-fits
                  check-hide-moves-focus
                  check-minimize-paths-hide-scratchpad

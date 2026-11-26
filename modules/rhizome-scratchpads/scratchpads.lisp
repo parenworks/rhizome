@@ -119,8 +119,26 @@ window of unknown size stays put."
                 (format t "~&; Rhizome: scratchpad ~A shrunk to ~Dx~D to fit output~%"
                         name fit-w fit-h)))))))))
 
+(defun scratchpad-bring-to-view (win)
+  "Move WIN to CURRENT-OUTPUT and the workspace that output shows, so
+a scratchpad shows where the operator is working. A floating WIN
+moved to another output keeps its float position relative to the
+output's origin. Nothing changes when no output exists."
+  (let ((out (current-output)))
+    (when out
+      (let ((from (window-output win)))
+        (when (and from (not (eq from out)) (window-floating-p win)
+                   (window-float-x win) (window-float-y win))
+          (setf (window-float-x win)
+                (+ (- (window-float-x win) (output-x from)) (output-x out))
+                (window-float-y win)
+                (+ (- (window-float-y win) (output-y from)) (output-y out)))))
+      (setf (window-output win) out)
+      (assign-window-workspace win (current-workspace out)))))
+
 (defun scratchpad-show (name state)
-  "Show the scratchpad: un-minimize, float, place, focus. A window
+  "Show the scratchpad on the current output's visible workspace
+(scratchpad-bring-to-view): un-minimize, float, place, focus. A window
 shown for the first time is centred (scratchpad-centre-position); a
 window with no size yet is centred again on its first size
 (scratchpad-centre-on-size). Every show then keeps the decorated
@@ -128,6 +146,7 @@ frame inside its output's usable area, shrinking the window only when
 the frame is larger than the area (scratchpad-fit-usable-area)."
   (let ((win (getf state :window)))
     (when (and win (gethash (window-proxy win) *windows*))
+      (scratchpad-bring-to-view win)
       ;; Un-minimize; the next render pass sends river's show
       (restore-window win)
       (unless (window-floating-p win)
