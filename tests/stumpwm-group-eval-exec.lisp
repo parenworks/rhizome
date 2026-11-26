@@ -7,6 +7,8 @@
 ;;;   focused, and act as the plain commands with no focused window;
 ;;; - exec starts a real process;
 ;;; - eval replies with the printed value or the error text, bounded;
+;;; - a form's own message stays on screen, through eval and on the
+;;;   IPC line, and an empty reply shows no message;
 ;;; - every reply is NIL or a string.
 ;;;
 ;;; River requests and on-screen messages are stubbed.
@@ -285,6 +287,33 @@
         ;; Control: a bare form on the IPC line evaluates as before
         (check "a form on the IPC line still evaluates"
                (ipc-dispatch-line "(+ 1 2)") "3")
+
+        ;; --- eval leaves a form's own message on screen ---
+
+        (reset)
+        (ipc-dispatch-line "eval (progn (show-message \"x\") (values))")
+        (check "eval of a form that shows a message keeps that message"
+               messages '("x"))
+        (reset)
+        (ipc-dispatch-line "(progn (show-message \"x\") (values))")
+        (check "a form on the IPC line that shows a message keeps it"
+               messages '("x"))
+        (reset)
+        (ipc-dispatch-line "eval (values)")
+        (check "eval with an empty reply shows no message"
+               messages nil)
+        (reset)
+        (ipc-dispatch-line "(values)")
+        (check "a form on the IPC line with an empty reply shows no message"
+               messages nil)
+        (reset)
+        (ipc-dispatch-line "eval (+ 1 2)")
+        (check "eval of a form with no message shows its reply"
+               messages '("3"))
+        (reset)
+        (ipc-dispatch-line "(+ 1 2)")
+        (check "a form on the IPC line with no message shows its reply"
+               messages '("3"))
 
         ;; --- Reply types ---
 

@@ -117,15 +117,17 @@ only blanks, open the shell prompt. Usage: exec <command line>"
 (define-command :eval (output args)
   "Read one Lisp form from the rest of the line, evaluate it in the
 RHIZOME package, and show and reply with its printed values or the
-error text (StumpWM's eval). With no argument, open the eval prompt.
+error text (StumpWM's eval). The reply is not shown when it is empty
+or the form showed a message of its own. With no argument, open the
+eval prompt.
 Usage: eval <form>"
   (declare (ignore output))
   (let ((text (string-trim " " (format nil "~{~A~^ ~}" args))))
     (if (zerop (length text))
         (progn (show-eval-prompt) nil)
-        (let ((reply (eval-form-reply text)))
-          (message "~A" reply)
-          reply))))
+        (let* ((serial *message-serial*)
+               (reply (eval-form-reply text)))
+          (show-command-reply reply serial)))))
 
 (defun select-from-menu (title items &key on-select)
   "Pop a type-to-filter selection menu and act on the choice —
