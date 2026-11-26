@@ -788,6 +788,11 @@ Every side of a tiled window faces a neighbour or the output edge."
 render-sequence request)."
   (rwm:river-node-v1.place-above node other-node))
 
+(defun place-node-top (node)
+  "Place render NODE above every other node (z-order, render-sequence
+request)."
+  (rwm:river-node-v1.place-top node))
+
 (defun float-op-request (win seat type &optional edges)
   "Record a client-requested interactive move/resize of WIN on SEAT.
 Placeholder: redefined by floating.lisp, which loads later."
