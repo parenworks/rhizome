@@ -20,6 +20,7 @@
     :bar-muted "#565f89"
     :bar-border "#3b4261"
     :bar-recording "#f7768e"
+    :bar-active-underline "#7aa2f7"
     :bar-workspace-current "#7aa2f7"
     :bar-workspace-occupied "#c0caf5"
     :bar-workspace-empty "#565f89"

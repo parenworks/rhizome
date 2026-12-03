@@ -1060,7 +1060,21 @@ after it."
                                         :border-r rdr :border-g rdg
                                         :border-b rdb))
               ;; margin 0: the classic full-strip bar
-              (bar-clear ptr width height br bg bb)))
+              (bar-clear ptr width height br bg bb))
+        ;; Active-screen indicator: a 2px underline strip on the bar of
+        ;; the display commands target (the current output), in the
+        ;; accent colour. Other displays' bars stay plain - one glance
+        ;; says where MOD+N, the launcher, and new windows go.
+        (when (and (config-getf '(:bar) :active-underline :default t)
+                   (eql *bar-render-registry-name*
+                        (getf (bar-snapshot) :focused-output)))
+          (multiple-value-bind (ur ug ub) (theme-rgb :bar-active-underline)
+            (let ((argb (logior (ash 255 24)
+                                 (ash ur 16) (ash ug 8) ub)))
+              (loop for y from (- height 2) below height
+                    do (loop for x below width
+                             do (put-pixel-argb ptr width height
+                                                x y argb)))))))
         (let ((y (floor (- height (font-line-height)) 2)))
           (setf *bar-hitboxes* nil)
           ;; Left segment

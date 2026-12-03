@@ -62,6 +62,7 @@
     (:bar-muted :muted (:bar :muted))
     (:bar-border :hairline (:bar :border-color))
     (:bar-recording :error (:bar :recording-color))
+    (:bar-active-underline :bar-accent nil)
     (:bar-workspace-current :bar-accent nil)
     (:bar-workspace-occupied :bar-foreground nil)
     (:bar-workspace-empty :bar-muted nil)
