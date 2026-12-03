@@ -645,6 +645,36 @@ auto-expire after 5 seconds. Extend with
 =(rhizome:define-prefix-key keysym thunk)= or nested keymaps via
 =define-keymap-key= for deeper chains (C-t h k style).
 
+=C-t f= (or =rhizome-cmd fselect=) labels every frame that holds a
+window, on every visible output, with one numbering: outputs left to
+right, each frame tree in layout order, using the characters of
+=rhizome:*frame-number-map*= (=0-9=, then =a-z=). Type a label to focus
+that frame and its window, on whichever output it sits. =C-g=,
+Escape, or any other key cancels. Empty frames carry a label only
+under =(:frames (:focus-empty t))=, below. The label colour is
+=(:theme :frame-outline)= when it is a colour, else the focused border
+colour.
+
+=rhizome-cmd launch-into LABEL COMMAND...= starts =COMMAND= so that its
+first window opens in the frame =C-t f= labels =LABEL=, on any visible
+output, without moving focus or switching workspaces. An occupied frame
+splits for it as any new window's frame does. The window must come from
+the process the command starts or one of its children: a program that
+hands the window to an instance already running opens where any new
+window does.
+
+Each label sits in the corner of its frame furthest from the message
+window, which appears in the middle of an output, and the hint shows in
+the middle of the bar, in place of the centre modules, rather than in
+the message window. Place =:echo= in a =(:bar :modules ...)= segment to
+show it there instead.
+Selection ends after 20 seconds without a key; set another limit, or =nil= to
+wait for a key as StumpWM does:
+
+#+begin_src lisp
+(rhizome:configure '(:fselect (:timeout nil)))
+#+end_src
+
 ** Message window and interactive prompts
 
 Transient on-screen messages (the StumpWM message-window equivalent):
@@ -1238,6 +1268,21 @@ frames holding windows, one visible at a time:
   ;; :never   every empty frame stays, as in StumpWM
   ;; :always  every empty frame closes
   #+end_src
+- By default, =C-t= arrows into an empty frame leave keyboard focus on
+  the window that had it, and =C-t f= skips empty frames. With
+  =(:frames (:focus-empty t))= both move into an empty frame: keyboard focus
+  clears, the frame outline moves there, and the next new window opens
+  in it. Split, move into the empty half, launch. The outline of a
+  focused frame that shows no window is orange and 1 px wide, which
+  sets it apart from an occupied one; set another colour with
+  =(:theme (:frame-outline-empty "#rrggbb"))=, or =nil= for the usual
+  outline colour, and another width with
+  =(:theme (:frame-outline-empty-width 2))=, or =nil= for the usual
+  outline width.
+
+  #+begin_src lisp
+  (rhizome:configure '(:frames (:focus-empty t)))
+  #+end_src
 - Placement is a policy, and the default mirrors StumpWM
   (=*new-frame-action*= and =*new-window-preferred-frame*=). A split
   fills its new half with a hidden window, the most recently focused
@@ -1391,7 +1436,7 @@ be moved around freely. Rhizome handles these StumpWM-style as floats
 - A float with no parent appears centred on the output it opens on.
   Floating a window that is already on screen keeps it where it is.
 
-Toggle the focused window with =C-t f= or =rhizome-cmd toggle-float=;
+Toggle the focused window with =C-t F= or =rhizome-cmd toggle-float=;
 float apps automatically with a window rule:
 
 #+begin_src lisp

@@ -55,6 +55,8 @@
    (:file "decorations" :depends-on ("floating" "animate" "theme"))
    (:file "titlebar" :depends-on ("decorations" "font" "workspaces" "seat" "theme"))
    (:file "frame-outline" :depends-on ("decorations" "frames" "scroll" "groups" "theme"))
+   (:file "fselect" :depends-on ("frame-outline" "prefix" "commands" "font"))
+   (:file "frame-launch" :depends-on ("fselect" "placement" "tiling" "workspaces"))
    (:file "eval-prompt" :depends-on ("keybindings" "bar" "theme"))
    (:file "bar" :depends-on ("launcher" "config" "wm-protocol" "theme"))
    (:file "commands" :depends-on ("keybindings" "launcher" "scroll" "groups" "display" "heads"))

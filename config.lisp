@@ -125,6 +125,26 @@ Returns (values value found-p)."
                  ;; 6 :names ("mail" "web"))), keyed by connector
                  ;; name; see workspace-numbers.lisp
                  )
+    :pointer (:warp-on-switch t
+              ;; :output-focus selects how an output with an empty
+              ;; desktop becomes current: :stumpwm (MOD+Left on
+              ;; empty desktop) or :niri (that, and pointer motion
+              ;; onto empty desktop).
+              :output-focus :stumpwm)
+    ;; :name selects themes/NAME.theme; :roles and :elements adjust
+    ;; it (see theme.lisp)
+    :theme (:name "tokyo-night"
+            :font-family "monospace"
+            :font-size 14
+            :frame-outline-empty "#ff9e64"
+            ;; Outline colour of a focused frame that shows no
+            ;; window; nil uses the :frame-outline colour
+            :frame-outline-empty-width 1
+            ;; Outline width in px of a focused frame that shows no
+            ;; window; nil uses the :frame-outline-width
+            )
+    :launcher (:opacity 0.9
+               :icon-size 20)
     :gaps (:inner 6
            ;; Pixels of breathing room around each tiled window.
            ;; Adjacent windows show twice this between them, screen
@@ -135,7 +155,16 @@ Returns (values value found-p)."
              ;; user split makes and prunes a frame a new window split
              ;; open once it is empty; :never keeps every empty frame,
              ;; as StumpWM does; :always prunes every empty frame.
+             :focus-empty nil
+             ;; T lets frame focus (C-t arrows, C-t f) move into an
+             ;; empty frame: keyboard focus clears and the next new
+             ;; window opens there. NIL skips empty frames in C-t f
+             ;; and leaves keyboard focus where it is.
              )
+    :fselect (:timeout 20
+              ;; Seconds C-t f waits for a frame label before the
+              ;; labels close; nil waits until a key arrives
+              )
     :animations (:enabled t
                  :duration-ms 200
                  ;; :easing :ease-out-cubic (default) | :linear |
@@ -154,18 +183,7 @@ Returns (values value found-p)."
     ;; workspace switch (river_seat_v1.pointer_warp); set it nil if
     ;; pointer jumps bother you. xcursor theme/size default to the
     ;; XCURSOR_THEME/XCURSOR_SIZE the session exports.
-    ;; :output-focus selects how an output with an empty desktop
-    ;; becomes current: :stumpwm (MOD+Left on empty desktop) or
-    ;; :niri (that, and pointer motion onto empty desktop).
-    :pointer (:warp-on-switch t
-              :output-focus :stumpwm)
-    ;; :name selects themes/NAME.theme; :roles and :elements adjust
-    ;; it (see theme.lisp)
-    :theme (:name "tokyo-night"
-            :font-family "monospace"
-            :font-size 14)
-    :launcher (:opacity 0.9
-               :icon-size 20)
+
     :ipc (:enabled t)
     ;; Slynk REPL server on 127.0.0.1 (M-x sly-connect). A :swank
     ;; group in user config is still read when :slynk is left at

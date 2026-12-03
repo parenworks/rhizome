@@ -176,8 +176,13 @@ tiled window (Hyprland-style breathing room; 0 = flush)."
 (defun apply-layout-for-output (output)
   "Manage-sequence pass for OUTPUT: float new dialogs, stamp new
 windows onto this output/workspace, let the frame tree propose
-dimensions, and let floats manage themselves."
+dimensions, and let floats manage themselves. Launched windows
+keep their launch output and workspace over rules applied after
+the launch matched them."
   (float-new-dialogs)
+  ;; Idempotent: re-assert launch claims before window stamping, so
+  ;; rules and remembered placements cannot steal a launched window
+  (launch-targets-assert)
   (let* ((workspace (current-workspace output))
          (assigned (remove-if
                      (lambda (win)

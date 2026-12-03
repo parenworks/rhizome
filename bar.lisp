@@ -242,6 +242,15 @@ from the snapshot's top-level fields (a WM without :screens)."
                               collect (princ-to-string i))
                 :occupied (getf snapshot :occupied))))))
 
+(defun bar-module-echo ()
+  "The WM's echo text (the snapshot's :echo, e.g. fselect's hint) in
+the accent colour, or \"\" when there is none. It takes the centre
+segment while shown unless the bar configuration places :echo itself."
+  (let ((text (getf (bar-snapshot) :echo)))
+    (if (and (stringp text) (plusp (length text)))
+        (list (list* text (theme-color :bar-clock-time) nil))
+        "")))
+
 (defun bar-module-workspaces ()
   "One cell per workspace of this bar's screen, labelled by name or
 display number: the active workspace in the accent colour, under a
@@ -539,6 +548,7 @@ strftime subset: %H %M %S %d %m %y %Y %a %A %b %B."
     (:hostname . bar-module-hostname)
     (:memory . bar-module-memory)
     (:cpu . bar-module-cpu)
+    (:echo . bar-module-echo)
     (:clock . bar-module-clock)
     (:battery . bar-module-battery)
     (:volume . bar-module-volume)
@@ -587,8 +597,19 @@ telltale."
      (or (getf (bar-part-flags part) :gap 0) 0)))
 
 (defun bar-segment-modules (position)
-  "The configured module list for :left, :center or :right."
-  (config-getf '(:bar :modules) position :default nil))
+  "The configured module list for :left, :center or :right. While the
+snapshot carries an :echo and no segment names :echo, the centre
+segment is (:echo) alone, so the text has the middle of the bar on a
+narrow output."
+  (let ((modules (config-getf '(:bar :modules) position :default nil)))
+    (if (and (eq position :center)
+             (getf (bar-snapshot) :echo)
+             (notany (lambda (segment)
+                       (member :echo (config-getf '(:bar :modules) segment
+                                                  :default nil)))
+                     '(:left :center :right)))
+        '(:echo)
+        modules)))
 
 (defun bar-segment-width (modules)
   "Total pixel width of a module list, including inter-module gaps
