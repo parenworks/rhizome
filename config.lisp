@@ -108,6 +108,13 @@ Returns (values value found-p)."
                  :default-layout :master-stack
                  ;; the layout untouched workspaces use;
                  ;; switch-layout stores per-workspace
+                 :index-base 1
+                 ;; the number the first workspace shows as (0 or
+                 ;; 1) wherever a workspace number is shown or typed.
+                 ;; Also :count N (workspaces on a screen without
+                 ;; its own entry) and :screens (("HDMI-A-1" :count
+                 ;; 6 :names ("mail" "web"))), keyed by connector
+                 ;; name; see workspace-numbers.lisp
                  )
     :gaps (:inner 6
            ;; Pixels of breathing room around each tiled window.
@@ -245,7 +252,9 @@ user config would otherwise spawn bars — see *bar-process-mode*)."
     (when (fboundp 'font-apply-config)
       (funcall (symbol-function 'font-apply-config)))
     (when (fboundp 'output-apply-config)
-      (funcall (symbol-function 'output-apply-config)))))
+      (funcall (symbol-function 'output-apply-config)))
+    (when (fboundp 'reconcile-workspace-counts)
+      (funcall (symbol-function 'reconcile-workspace-counts)))))
 
 (defun rhizome-home ()
   "The base directory for rhizome's per-instance state (snapshot,
@@ -352,13 +361,10 @@ reload-config, or a direct call."
           (format t "~&; Rhizome: error loading config: ~A~%" e))))))
 
 (defun reload-config ()
-  "Reset to defaults, forget loaded themes so theme files are read
-again, replace the :config source's registrations (rules and
-keybindings) by re-reading the file, and re-apply. A
-binding or rule the file no longer makes is gone; everything a
-MODULE or the REPL registered survives untouched (the source
-model - see sources.lisp). The default keymaps stay in force."
   (setf *config* (default-config))
+  ;; Counts set by add-workspace and remove-workspace end here
+  (when (fboundp 'clear-workspace-count-overrides)
+    (funcall 'clear-workspace-count-overrides))
   (reset-config-source)
   (when (fboundp 'clear-theme-cache)
     (funcall 'clear-theme-cache))
