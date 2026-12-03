@@ -334,10 +334,14 @@ query returns the candidates unchanged."
         (nconc (nreverse direct) (nreverse fuzzy)))))
 
 (defun load-user-config ()
-  "Load the user's config file if it exists. The load IS the
-:config source - whatever registers inside (rules, keybindings)
+  "Load the user's config file if it exists. The default keymaps are
+built first, so a user binding inside a default sub-keymap, or through
+the prefix key, extends the default instead of replacing it. The load
+IS the :config source - whatever registers inside (rules, keybindings)
 files under :config, whether from the startup load, a
 reload-config, or a direct call."
+  (when (fboundp 'ensure-default-keybindings)
+    (funcall 'ensure-default-keybindings))
   (let ((*current-source* :config)
         (path (config-pathname)))
     (when (probe-file path)

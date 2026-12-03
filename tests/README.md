@@ -193,6 +193,7 @@ stubbed river requests. Run with:
   the first is configured or during a resize (one surface, one
   buffer), and reopening an overlay over a state that still holds a
   buffer.
+
 - `modules.lisp` - load-module: only .asd-carrying directories in
   the module directory are registered with ASDF, an unknown module
   fails quietly, the first load loads the system, the second is an
@@ -246,3 +247,13 @@ stubbed river requests. Run with:
   source's rules, a rule removed from the file is gone, a changed rule
   is replaced, the config file's rules match first, and sources keep
   the order in which they first set rules.
+
+- `bindings-overridable.lisp` - every default key binding, enumerated
+  from the default keymaps, rebound, unbound, and moved to a new key from
+  a user init, whether the init loads before the defaults exist (WM
+  start) or runs after them. The user's choice, and every other
+  default, holds through manage sequences, set-user-mod, set-prefix-key,
+  a rebuild of the defaults, reload-config, an output hotplug, and
+  configure. Also covers a user key inside a default sub-keymap (C-t h,
+  C-t M, C-t e), and an unbind on a literal modifier across
+  set-user-mod.
