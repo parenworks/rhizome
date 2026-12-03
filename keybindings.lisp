@@ -570,7 +570,7 @@ build-default-top-map, which directs the writes to *default-top-map*."
     (lambda ()
       (reboot-machine)))
   ;; MOD+Shift+L - lock the session (see the (:lock ...) config)
-  (define-key 76 (append *mod* *mod-shift*)    ; uppercase L
+  (define-key 108 (append *mod* *mod-shift*)   ; base keysym l — river matches unshifted
     (lambda ()
       (lock-screen)))
   ;; MOD+Shift+E - log out to the display manager (press twice)
