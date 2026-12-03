@@ -51,7 +51,7 @@ ARGS and return its value. An unknown COMMAND is logged and returns NIL."
         (funcall handler output args)
         (format t "~&; Rhizome: unknown command ~A~%" command))))
 
-(defvar *rest-of-line-commands* '(:wse :putsel)
+(defvar *rest-of-line-commands* '(:wse :putsel :colon)
   "Commands that take the rest of an IPC command line as one string
 argument, spaces included, instead of one argument per word.")
 
@@ -554,6 +554,13 @@ follows it."
   (declare (ignore output args))
   (toggle-bar)
   "ok")
+
+(define-command :colon (output args)
+  "Open the command palette, with ARGS as the start of the command
+line. Usage: colon [text]"
+  (declare (ignore output))
+  (command-palette (format nil "~{~A~^ ~}" args))
+  nil)
 
 (define-command :detach (output args)
   "Detach rhizome from the session: stop managing and exit without
