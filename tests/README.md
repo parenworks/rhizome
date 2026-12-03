@@ -201,6 +201,7 @@ stubbed river requests. Run with:
   buffer), and reopening an overlay over a state that still holds a
   buffer.
 
+
 - `modules.lisp` - load-module: only .asd-carrying directories in
   the module directory are registered with ASDF, an unknown module
   fails quietly, the first load loads the system, the second is an
@@ -264,3 +265,10 @@ stubbed river requests. Run with:
   configure. Also covers a user key inside a default sub-keymap (C-t h,
   C-t M, C-t e), and an unbind on a literal modifier across
   set-user-mod.
+
+- `frame-outline.lisp` - the focused-frame outline: which frame and
+  output carry it (empty or occupied frames, after frame focus moves,
+  splits and removals), when it hides (fullscreen, scroll and floating
+  workspaces, switched off), the theme settings, the ring pixels, and
+  the shell surface lifecycle (one per output, redraw only on change,
+  destroyed with its output).

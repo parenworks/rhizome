@@ -51,6 +51,7 @@
    (:file "expose" :depends-on ("prefix" "floating" "frames"))
    (:file "menus" :depends-on ("expose" "animate" "theme"))
    (:file "decorations" :depends-on ("floating" "animate" "theme"))
+   (:file "frame-outline" :depends-on ("decorations" "frames" "scroll" "groups" "theme"))
    (:file "eval-prompt" :depends-on ("keybindings" "bar" "theme"))
    (:file "bar" :depends-on ("launcher" "config" "wm-protocol" "theme"))
    (:file "commands" :depends-on ("keybindings" "launcher" "scroll" "groups" "display" "heads"))
