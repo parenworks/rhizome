@@ -11,6 +11,8 @@
   :components
   ((:file "river-protocol")
    (:file "package" :depends-on ("river-protocol"))
+   (:file "paths" :depends-on ("package"))
+
    (:file "config" :depends-on ("package"))
    (:file "sources" :depends-on ("config"))
    (:file "theme" :depends-on ("config"))

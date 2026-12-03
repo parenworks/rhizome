@@ -765,8 +765,7 @@ round-robin (StumpWM's fclear)."
     (make-pathname :name (string-downcase (string name))
                    :type "lisp"
                    :directory '(:relative "frame-dumps"))
-    (merge-pathnames #P".local/share/rhizome/"
-                     (rhizome-home))))
+    (data-directory)))
 
 (defun frame-tree-to-sexp (root)
   "Serialize the frame tree ROOT to a readable sexp (window numbers

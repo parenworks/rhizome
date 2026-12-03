@@ -1481,6 +1481,9 @@ Runs in *bar-process-mode*: this process never spawns or stops bars,
 no matter what the user config asks for."
   (setf *bar-process-mode* t)
   (setf *bar-running* t)
+  ;; the WM's environment, so the WM's directories; only the WM moves
+  ;; files
+  (resolve-base-directories)
   (load-user-config)
   (font-ensure-initialized)
   ;; The tray lives here: this process owns the StatusNotifierWatcher
@@ -1527,9 +1530,8 @@ child, or one adopted from a previous WM."
     group))
 
 (defun bar-log-path ()
-  "Pathname of the bar process's log file."
-  (merge-pathnames #P".cache/rhizome/bar.log"
-                   (rhizome-home)))
+  "Pathname of the bar process's log file, in the cache directory."
+  (merge-pathnames #P"bar.log" (cache-directory)))
 
 (defun bar-launch-argv ()
   "The argv that starts the bar process. Name the running core with
