@@ -583,6 +583,7 @@ Default chains (the StumpWM classics, mapped to rhizome features):
 | C-t !   | Shell command prompt   |
 | C-t b   | Toggle the bar         |
 | C-t f   | Float/tile the focused window |
+| C-t d   | Go to the last dialog that opened on a hidden workspace |
 | C-t s   | Split frame side-by-side |
 | C-t S   | Split frame stacked (top/bottom) |
 | C-t R   | Remove split (merge into sibling) |
@@ -1120,7 +1121,7 @@ protocol-safe by construction.
 
 ** Titlebars (server-side decorations)
 
-Like StumpWM, rhizome gives windows no titlebar. Every client that
+Like StumpWM, rhizome gives tiled windows no titlebar. Every client that
 supports server-side decoration (its decoration_hint is anything
 but only_supports_csd) is told use_ssd, so kitty, Firefox and GTK
 apps drop their own titlebar and buttons; rhizome draws borders and
@@ -1131,6 +1132,25 @@ client draw its own titlebar again.
 #+begin_src lisp
 (rhizome:configure
   '(:windows (:decorations :server)))   ; default; :client for CSD
+#+end_src
+
+Floating windows get a titlebar drawn by rhizome: a strip above the
+window showing its title, filled with the window's border colour
+(=:focused-border= or =:unfocused-border=). Press on it and drag to
+move the float. Tiled windows never get one, and neither does a float
+that has a parent window (a dialog or file picker), has a fixed size,
+only supports client-side decoration, or is fullscreen or maximized.
+Under =:client= decorations no float gets one.
+A float that carries a titlebar never sits with its strip under the
+bar: rhizome moves it down until the whole strip is in the usable area.
+
+#+begin_src lisp
+(rhizome:configure
+  '(:theme (:titlebar t                ; default; nil turns them off
+            :titlebar-height 24)))     ; default: font line height + 8
+;; No titlebar for one application
+(rhizome:configure
+  '(:window-rules ((:match "pavucontrol" :titlebar nil))))
 #+end_src
 
 ** Pseudo-shadows on floats (decorations)
@@ -1324,6 +1344,23 @@ be moved around freely. Rhizome handles these StumpWM-style as floats
   first, StumpWM-style; MOD+Right-drag resizes from the bottom-right.
 - Floats live on workspaces like everything else: switching hides and
   restores them with the rest.
+- A dialog (a window whose client names a parent window, such as a
+  file picker) floats when it maps. Where it first appears:
+  - The parent is tiled and its frame is at least the dialog's size in
+    both dimensions: centred on the parent's frame, on the parent's
+    output and workspace. When that workspace is not the one its
+    output shows, a notice names the dialog and its location as
+    =group:screen:frame= (workspace number, output counted from 1 left
+    to right, frame counted from 0 in layout order). =C-t d=, or
+    =rhizome-cmd goto-last-dialog=, shows that workspace and focuses
+    the dialog.
+  - Otherwise (the parent floats, is minimized, sits in no frame, or
+    its frame is smaller than the dialog in either dimension): centred
+    on the current frame of the output in use, and focus goes with it.
+  - A dialog that would overhang its output moves back onto the usable
+    area; one larger than the area starts at its top-left corner.
+- A float with no parent appears centred on the output it opens on.
+  Floating a window that is already on screen keeps it where it is.
 
 Toggle the focused window with =C-t f= or =rhizome-cmd toggle-float=;
 float apps automatically with a window rule:
@@ -1332,6 +1369,25 @@ float apps automatically with a window rule:
 (rhizome:configure
   '(:window-rules ((:match "gimp" :float t))))
 #+end_src
+
+A rule with =:float nil= keeps the matching app's dialogs tiled, and
+=:dialogs= sets the default for every app and the notice:
+
+#+begin_src lisp
+(rhizome:configure
+  '(:window-rules ((:match "inkscape" :float nil))
+    :dialogs (:float t :notify-seconds 10 :notify-color "#ff5fd7")))
+#+end_src
+
+A desktop portal's file picker carries the portal's app-id, such as
+=xdg-desktop-portal-gtk=, not the app-id of the program that asked for
+it, so a rule for those pickers matches the portal.
+
+A dialog floats or tiles once, when it maps. A client that names the
+parent within two seconds of mapping, as a desktop portal's file
+picker does, still gets a floating dialog. River sends a window's
+parent when the client sets it, so after a WM restart a dialog that
+was already open counts as a window with no parent.
 
 Rules match =:key :app-id= (default), =:title=, =:any=, or
 =:identifier= (river v4's stable window IDs). Windows WITH an

@@ -15,6 +15,24 @@ stubbed river requests. Run with:
 - `window-rules.lisp` — app-id/title regex rules assign workspaces.
 - `floating.lisp` — float/tile state, geometry clamps, interactive
   resize math, manage/render integration, and `:float` window rules.
+- `float-centring.lisp` - where a new float first appears: centred on
+  the frame holding its tiled parent window, on the active frame when
+  the parent floats, else on its output's usable area; it follows a
+  parent shown on another output; it is placed once its size is known
+  and a later move is kept; a window already on screen floats where it
+  is.
+- `dialog-placement.lisp` - dialogs: a window with a parent floats on
+  map unless `(:dialogs (:float nil))` or a matching rule with
+  `:float nil` says otherwise, once per window, or when its parent
+  arrives within two seconds of map; it goes to the active
+  frame when the parent floats, is minimized, has no frame, or has a
+  frame smaller than the dialog in either dimension; else to the
+  parent's frame, with a `group:screen:frame` notice (length and colour
+  from `:dialogs`) only when that workspace is hidden; a dialog that
+  would overhang its output moves back onto the usable area;
+  `goto-last-dialog` (command, export, C-t d) shows and focuses the
+  last dialog that opened on a hidden workspace, and with none, or
+  once it has closed, changes nothing and shows a message.
 - `focus-on-close.lisp` - focus recovery when a window closes: the next
   window in its frame (or the next column of a scroll ribbon), else the
   newest window on its workspace, else a cleared seat; focus and clear
@@ -202,6 +220,7 @@ stubbed river requests. Run with:
   buffer.
 
 
+
 - `modules.lisp` - load-module: only .asd-carrying directories in
   the module directory are registered with ASDF, an unknown module
   fails quietly, the first load loads the system, the second is an
@@ -272,3 +291,14 @@ stubbed river requests. Run with:
   workspaces, switched off), the theme settings, the ring pixels, and
   the shell surface lifecycle (one per output, redraw only on change,
   destroyed with its output).
+
+- `titlebars.lisp` - float titlebars: which windows carry one (a plain
+  float does; a tiled window, a window with a parent, a fixed-size
+  window, a CSD-only window, a window whose rule sets `:titlebar nil`,
+  and a fullscreen, maximized or minimized float do not, nor any window
+  when titlebars are off or decorations are left to clients), the
+  strip's height, geometry, colours and title fitting, redraws only when
+  the title, size, focus or colours change, a new buffer on any size
+  change, teardown when the window tiles, goes fullscreen or closes,
+  a press on the strip starting a move, and a float with a strip kept
+  below the bar.

@@ -14,9 +14,10 @@
 SBCL      ?= sbcl
 TYPST     ?= typst
 HOME_DIR  ?= $(HOME)
+
 SUITES    := animations decorations surface window-rules window-rules-reload floating frame-pruning \
              unfloat-placement \
-             placement-policy split-focus grow-frame focus-on-close \
+             placement-policy split-focus grow-frame focus-on-close float-centring dialog-placement \
              focus-after-capture layer-focus workspace-focus \
              workspace-modes theming bar-guard bar-hide session-icons quickwins \
              groups interactivity workspace-restore workspace-switch-away workspace-numbering \
@@ -28,7 +29,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              module-sources output-rules-by-name output-hotplug find-output-pointer border-colours \
              ipc-socket-path ipc-command-args example-config layout-rule-frames \
              compositor-loss launch-directory bar-launch-core \
-             multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline
+             multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline titlebars
 
 .PHONY: all build test install docs clean help
 

@@ -32,11 +32,17 @@
 (defvar *message-serial* 0
   "Number of messages shown so far; show-message increments it.")
 
-(defun show-message (text &optional (seconds 3))
-  "Show TEXT on screen for SECONDS (default 3). If a message is
+(defvar *message-color* nil
+  "Text colour of the visible message as a \"#rrggbb\" string, or NIL
+for the bar's :accent.")
+
+(defun show-message (text &optional (seconds 3) color)
+  "Show TEXT on screen for SECONDS (default 3), drawn in COLOR (a
+\"#rrggbb\" string; NIL for the bar's :accent). If a message is
 already showing, replace it. Newlines start new lines."
   (incf *message-serial*)
-  (setf *last-message* text)
+  (setf *last-message* text
+        *message-color* color)
   (unless (and *compositor* *shm* *layer-shell*)
     (format t "~&; Rhizome: ~A~%" text)
     (return-from show-message))
@@ -99,6 +105,7 @@ already showing, replace it. Newlines start new lines."
         (when (and ptr (not (cffi:null-pointer-p ptr)))
           (let ((width (gethash :width state))
                 (height (gethash :height state)))
+
             (multiple-value-bind (br bg bb) (theme-rgb :message-background)
               (rhizome-rounded-clear ptr width height br bg bb
                                      :border :message-border))

@@ -389,6 +389,8 @@ handlers should make window management requests here."
   (let ((win *pending-autofocus*))
     (when (and win
                (gethash (window-proxy win) *windows*)
+               ;; A new float goes where it lands first
+               (not (window-placement-pending-p win))
                (let ((out (window-output win)))
                  (or (null out)
                      (eql (window-workspace win) (current-workspace out)))))
@@ -431,6 +433,12 @@ z-ordering) to the compositor."
 manage sequence. Placeholder: redefined by floating.lisp."
   nil)
 
+(defun window-placement-pending-p (win)
+  "True while WIN awaits its first placement. Placeholder: redefined
+by floating.lisp."
+  (declare (ignore win))
+  nil)
+
 (defun on-render-sequence ()
   "Hook called during a render sequence. The tiling engine should set
 window positions, borders, and z-ordering here."
@@ -450,6 +458,9 @@ window positions, borders, and z-ordering here."
   ;; Pseudo-shadows on floating windows (river_decoration_v1).
   ;; Placeholder: redefined by decorations.lisp, which loads later.
   (decorations-render-pass)
+  ;; Float titlebars (river_decoration_v1 above the window).
+  ;; Placeholder: redefined by titlebar.lisp, which loads later.
+  (titlebars-render-pass)
   ;; The focused-frame outline (river_shell_surface_v1).
   ;; Placeholder: redefined by frame-outline.lisp, which loads later.
   (frame-outline-render-pass))
@@ -460,6 +471,9 @@ window positions, borders, and z-ordering here."
   "Decoration surfaces (placeholder: redefined by
 decorations.lisp)."
   nil)
+
+(defun titlebars-render-pass ()
+  "Float titlebars (placeholder: redefined by titlebar.lisp).")
 
 (defun frame-outline-render-pass ()
   "Focused-frame outline (placeholder: redefined by
