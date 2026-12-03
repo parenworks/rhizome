@@ -163,68 +163,20 @@ there is nothing to do but let them go."
   "Return a list of all registered outputs."
   (loop for output being the hash-values of *outputs* collect output))
 
-(defun output-under-pointer ()
-  "The output the pointer is currently on, or the first output when
-the pointer position is unknown. Multi-monitor: the launcher,
-prompts, and message window should open where the user is looking."
-  (let ((outputs (all-outputs)))
-    (or (let ((seat (first (all-seats))))
-          (when (and seat (plusp (seat-pointer-x seat)))
-            (let ((px (seat-pointer-x seat))
-                  (py (seat-pointer-y seat)))
-              (find-if (lambda (out)
-                         (and (>= px (output-x out))
-                              (< px (+ (output-x out) (output-width out)))
-                              (>= py (output-y out))
-                              (< py (+ (output-y out) (output-height out)))))
-                       outputs))))
-        (first outputs))))
-
-(defvar *preferred-output* nil
-  "The display commands target (MOD+N, launcher placement): updated
-by keyboard focus AND by focus-output cycling. River gives the WM
-no live pointer position (#1500), so this is the authoritative
-'display the user is working on'.")
-
-(defun focus-output (delta)
-  "Cycle keyboard focus between displays (DELTA 1 or -1): focus
-the target output's best window on its CURRENT workspace (so
-something is always clickable there), update *preferred-output*.
-Prints what happened - the confirmation the user sees."
-  (let* ((outputs (all-outputs))
-         (n (length outputs)))
-    (when (> n 1)
-      (let* ((current (position *preferred-output* outputs))
-             (idx (mod (+ (or current 0) delta) n))
-             (target (nth idx outputs)))
-        (setf *preferred-output* target)
-        (let ((win (workspace-focus-target target
-                                            (current-workspace target))))
-          (when win
-            (dolist (seat (all-seats))
-              (focus-window win seat)))
-          (request-manage-dirty)
-          (format t "~&; Rhizome: focused output ~A (workspace ~A, window ~A)~%"
-                  (or (output-wl-output-name target) "?")
-                  (current-workspace target)
-                  (and win (window-app-id win))))))))
-
-(defun focused-output ()
-  "The output of the focused window, or NIL (no focus, or the
-focused window is a layer surface with no output)."
-  (let ((focused (find-if #'window-focused-p (all-windows))))
-    (when focused
-      (setf *preferred-output* (window-output focused)))
-    (and focused (window-output focused))))
-
 (defun find-output-for-window (win)
-  "Find which output a window should be managed on: the FOCUSED
-window's output (where you are working - the standard tiling-WM
-rule), then the pointer's output (river only reports position
-during pointer ops, so this is fresh during drags), then the
-first output."
+  "The output a new, unplaced WIN opens on: the manage pass's arrival
+output when one is bound, else the current output (heads.lisp)."
   (declare (ignore win))
-  (or (and (boundp '*launcher-last-output*) *launcher-last-output*)
-      (focused-output)
-      (output-under-pointer)
-      (first (all-outputs))))
+  (or (and *arrival-output* (live-output-p *arrival-output*)
+           *arrival-output*)
+      (current-output)))
+
+(defun window-arrives-on-p (win output)
+  "True when the unplaced WIN opens on OUTPUT: OUTPUT is its arrival
+output, no output claims it, or OUTPUT is not registered, as in a
+pass run outside the manage loop, which then adopts WIN."
+  (let ((target (find-output-for-window win)))
+    (or (null target)
+        (eq target output)
+        (not (live-output-p output)))))
+

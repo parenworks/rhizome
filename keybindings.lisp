@@ -468,24 +468,23 @@ build-default-top-map, which directs the writes to *default-top-map*."
   ;; MOD+J - focus next
   (define-key +xkb-key-J+ *mod*
     (lambda ()
-      (let ((outputs (all-outputs)))
-        (when outputs
-          (focus-next (first outputs))))))
+      (let ((out (current-output)))
+        (when out
+          (focus-next out)))))
 
   ;; MOD+K - focus previous
   (define-key +xkb-key-K+ *mod*
     (lambda ()
-      (let ((outputs (all-outputs)))
-        (when outputs
-          (focus-previous (first outputs))))))
+      (let ((out (current-output)))
+        (when out
+          (focus-previous out)))))
 
   ;; MOD+Space - cycle layout
   (define-key +xkb-key-Space+ *mod*
     (lambda ()
-      (let ((outputs (all-outputs)))
-        (when outputs
-          (let* ((out (first outputs))
-                 (current (output-current-layout out))
+      (let ((out (current-output)))
+        (when out
+          (let* ((current (output-current-layout out))
                  (next (case current
                          (:master-stack :even)
                          (:even :monocle)
@@ -504,10 +503,7 @@ build-default-top-map, which directs the writes to *default-top-map*."
                (lambda ()
                  ;; the display the POINTER is on, focused fallback:
                  ;; switch the workspace you're LOOKING at
-                 (switch-workspace ws
-                   (or *preferred-output*
-                       (focused-output)
-                       (first (all-outputs))))))
+                 (switch-workspace ws (current-output))))
              (define-key keysym (append *mod* *mod-shift*)
                (lambda ()
                  (move-focused-window-to-workspace ws)))))
@@ -517,10 +513,10 @@ build-default-top-map, which directs the writes to *default-top-map*."
   ;; focus cycling is THE way to direct commands at a display
   (define-key +xkb-key-Left+ (append *mod* *mod-shift*)
     (lambda ()
-      (focus-output -1)))
+      (focus-output-left)))
   (define-key +xkb-key-Right+ (append *mod* *mod-shift*)
     (lambda ()
-      (focus-output 1)))
+      (focus-output-right)))
 
   ;; MOD+E - launch emacs
   (define-key +xkb-key-E+ *mod*
