@@ -260,6 +260,10 @@ stubbed river requests. Run with:
   or an error from the command, comes back as an error line, and
   ordinary replies are unchanged. A reply holding non-ASCII text, or
   one longer than a single read, reaches the client whole.
+- `ipc-reply-frame-tree.lisp` - a command whose handler returns a
+  frame tree built with split-frame beside a circular list, dispatched
+  as an IPC command line, gets a bounded reply that starts with
+  `(#S(FRAME`, and the next command still answers.
 - `ipc-reply-framing.lisp` - a reply that spans several lines reaches
   the Lisp client and session/rhizome-cmd whole. On the wire every
   reply is one line, with a newline sent as \n and a backslash as \\,
