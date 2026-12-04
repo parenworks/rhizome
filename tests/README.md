@@ -24,6 +24,10 @@ stubbed river requests. Run with:
 - `takeover-float-position.lisp` - across a handover a float keeps its
   saved position and size once its size arrives; a new float, and a
   restored float with no saved position, are still centred.
+- `takeover-focus.lisp` - across a handover the window that had focus
+  keeps it when another output's windows show afterwards, a window
+  that maps after the handover still takes focus, and a window waiting
+  for its output logs the saved connector name.
 - `dialog-placement.lisp` - dialogs: a window with a parent floats on
   map unless `(:dialogs (:float nil))` or a matching rule with
   `:float nil` says otherwise, once per window, or when its parent

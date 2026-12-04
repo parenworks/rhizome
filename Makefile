@@ -22,7 +22,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              workspace-modes theming bar-guard bar-hide session-icons quickwins \
              groups interactivity workspace-restore workspace-switch-away workspace-numbering \
              command-table \
-             takeover-float-position \
+             takeover-float-position takeover-focus \
              takeover tray-menus display-brightness prompt-free-text palette-message pull-hidden \
              server-side-decorations client-fullscreen repl-server-config repl-server-port \
              theme-roles \

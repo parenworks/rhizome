@@ -261,7 +261,9 @@ when it is registered; see RESTORE-TAKEOVER-OUTPUT. A float with a
 saved position keeps it and skips first placement when it lands on
 the output the position belongs to (TAKEOVER-FLOAT-KEEPS-POSITION-P);
 otherwise it is centred on the output it lands on and placed as a new
-float, as is one without a saved position."
+float, as is one without a saved position. WIN takes no autofocus on
+map: the focus saved in the takeover state stands. Logs the saved
+output, marked pending while WIN is not yet on it."
   (when (and *takeover-state* (window-identifier win))
     (let* ((entry (cdr (assoc (window-identifier win)
                                (getf *takeover-state* :windows)
@@ -269,6 +271,10 @@ float, as is one without a saved position."
       (when entry
         (handler-case
             (let ((saved (takeover-entry-output entry)))
+              ;; APPLY-TAKEOVER-TREES restores the saved focus; an
+              ;; autofocus on map would take it once WIN shows
+              (when (eq *pending-autofocus* win)
+                (setf *pending-autofocus* nil))
               ;; Stamp the output so the manage pass adopts the
               ;; window onto its remembered output and workspace,
               ;; not the current ones
@@ -461,7 +467,10 @@ takes that position. Return true when WIN ends on its saved output."
 focus, then consume the takeover state. A recorded fullscreen window
 back on its recorded output, and not yet fullscreen, gets a
 fullscreen request; one that settles elsewhere, because its head is
-gone or was still unnamed when the wait ran out, stays windowed."
+gone or was still unnamed when the wait ran out, stays windowed. When
+the saved focused window did not return, or none was saved, and no
+seat holds a focused window, the window WORKSPACE-FOCUS-TARGET names
+for the current output takes focus."
   (when *takeover-state*
     ;; Heads unnamed at boot may be named by now. A head can still be
     ;; unnamed when the wait ends or with no output manager; an output
@@ -506,16 +515,30 @@ gone or was still unnamed when the wait ran out, stays windowed."
               (error (e)
                 (format t "~&; Rhizome: takeover tree restore failed: ~A~%"
                         e))))))
-      ;; Focus the remembered window, if it returned
-      (let ((focused-id (getf *takeover-state* :focused)))
-        (let ((win (find focused-id
-                         (loop for w being the hash-values of *windows*
-                               when (window-identifier w)
-                                 collect w)
-                         :key #'window-identifier :test #'equal)))
-          (when win
-            (dolist (seat (all-seats))
-              (focus-window win seat)))))
+      ;; Focus the remembered window, if it returned; else, when no
+      ;; seat holds focus, the window a workspace switch would focus
+      ;; on the current output. Restored windows take no autofocus,
+      ;; so without this nothing has focus
+      (let* ((focused-id (getf *takeover-state* :focused))
+             (win (or (and focused-id
+                           (find focused-id
+                                 (loop for w being the hash-values of *windows*
+                                       when (window-identifier w)
+                                         collect w)
+                                 :key #'window-identifier :test #'equal))
+                      (let ((output (current-output)))
+                        (and output
+                             (notany (lambda (seat)
+                                       (let ((held (seat-focused-window seat)))
+                                         (and held
+                                              (gethash (window-proxy held)
+                                                       *windows*))))
+                                     (all-seats))
+                             (workspace-focus-target
+                              output (current-workspace output)))))))
+        (when win
+          (dolist (seat (all-seats))
+            (focus-window win seat))))
       (request-manage-dirty)
       (consume-takeover-state)
       (format t "~&; Rhizome: takeover complete~%"))))
