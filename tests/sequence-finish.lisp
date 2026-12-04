@@ -208,7 +208,80 @@
             '(apply-presentation-mode render-layout-for-output
               decorations-render-pass titlebars-render-pass
               frame-outline-render-pass fselect-labels-render-pass
-              update-wm-snapshot render-finish))))
+              update-wm-snapshot render-finish)))
+
+      ;; --- Block 5: the per-output render debug line ---
+
+      ;; The line runs in its own step: an output whose window count
+      ;; signals there still gets its layout, and the pass still
+      ;; finishes
+      (reset)
+      (setf (gethash :out-2 *outputs*)
+            (make-instance 'rhizome-output :proxy :out-2
+                                           :width 1920 :height 1080))
+      (let* ((debug-fn (symbol-function 'debug-events-p))
+             (windows-fn (symbol-function 'windows-on-output))
+             (layout-fn (symbol-function 'render-layout-for-output))
+             (bad (gethash :out-2 *outputs*))
+             (laid-out '()))
+        (setf (symbol-function 'debug-events-p) (constantly t)
+              (symbol-function 'windows-on-output)
+              (lambda (output)
+                (if (eq output bad)
+                    (error "stubbed failure in windows-on-output")
+                    (funcall windows-fn output)))
+              (symbol-function 'render-layout-for-output)
+              (lambda (output)
+                (push output laid-out)
+                (funcall layout-fn output)))
+        (destructuring-bind (escaped log)
+            (unwind-protect (run-pass #'handle-render-start)
+              (setf (symbol-function 'debug-events-p) debug-fn
+                    (symbol-function 'windows-on-output) windows-fn
+                    (symbol-function 'render-layout-for-output) layout-fn))
+          (ok "a render debug line that signals does not escape the pass"
+              escaped nil)
+          (ok "render_finish is sent once when the render debug line signals"
+              (sent 'render-finish) 1)
+          (ok "the render pass goes idle when the render debug line signals"
+              *sequence-state* :idle)
+          (ok "the failed render debug line is logged by its step name"
+              (and (search "render-pass-log" log) t) t)
+          (ok "the output whose debug line signalled still gets its layout"
+              (and (member bad laid-out) t) t)
+          (ok "every output gets its layout when a debug line signals"
+              (count 'render-layout-for-output calls) 2)
+          (ok "every output still gets its presentation mode"
+              (count 'apply-presentation-mode calls) 2)
+          (ok "the render steps after the per-output loop still run"
+              (remove-if (lambda (c)
+                           (member c '(apply-presentation-mode
+                                       render-layout-for-output)))
+                         (trace-of))
+              '(decorations-render-pass titlebars-render-pass
+                frame-outline-render-pass fselect-labels-render-pass
+                update-wm-snapshot render-finish))))
+
+      ;; The line is printed only with debug events on
+      (reset)
+      (let ((debug-fn (symbol-function 'debug-events-p)))
+        (setf (symbol-function 'debug-events-p) (constantly nil))
+        (destructuring-bind (escaped log)
+            (unwind-protect (run-pass #'handle-render-start)
+              (setf (symbol-function 'debug-events-p) debug-fn))
+          (declare (ignore escaped))
+          (ok "the per-output render line is silent with debug events off"
+              (search "render pass for output" log) nil)))
+
+      (reset)
+      (let ((debug-fn (symbol-function 'debug-events-p)))
+        (setf (symbol-function 'debug-events-p) (constantly t))
+        (destructuring-bind (escaped log)
+            (unwind-protect (run-pass #'handle-render-start)
+              (setf (symbol-function 'debug-events-p) debug-fn))
+          (declare (ignore escaped))
+          (ok "the per-output render line is printed with debug events on"
+              (and (search "render pass for output" log) t) t))))
 
     (format t "~&=== ~A passed, ~A failed ===~%" pass fail)
     (unless (zerop fail) (uiop:quit 1))))

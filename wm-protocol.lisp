@@ -490,10 +490,12 @@ remaining steps still run."
              ;; Render-sequence requests: presentation mode (VRR)
              (with-sequence-step ("render" "apply-presentation-mode")
                (apply-presentation-mode output))
-             (format t "~&; Rhizome [debug]: render pass for output ~A ws~A wins~A~%"
-                     (or (output-wl-output-name output) "?")
-                     (current-workspace output)
-                     (length (windows-on-output output)))
+             (with-sequence-step ("render" "render-pass-log")
+               (when (debug-events-p)
+                 (format t "~&; Rhizome [debug]: render pass for output ~A ws~A wins~A~%"
+                         (or (output-wl-output-name output) "?")
+                         (current-workspace output)
+                         (length (windows-on-output output)))))
              (with-sequence-step ("render" "render-layout-for-output")
                (render-layout-for-output output)))
            *outputs*)
