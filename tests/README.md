@@ -254,6 +254,11 @@ stubbed river requests. Run with:
   from execute-command; wse and putsel take the rest of the line,
   spaces included; scratchpad with no argument keeps the default
   scratchpad. Downstream calls stubbed.
+- `ipc-reply-printing.lisp` - IPC and eval-prompt replies print any
+  result, a frame or a circular list included, as a bounded string
+  without killing or hanging the WM; a value that cannot be printed,
+  or an error from the command, comes back as an error line, and
+  ordinary replies are unchanged.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
