@@ -258,7 +258,8 @@ stubbed river requests. Run with:
   result, a frame or a circular list included, as a bounded string
   without killing or hanging the WM; a value that cannot be printed,
   or an error from the command, comes back as an error line, and
-  ordinary replies are unchanged.
+  ordinary replies are unchanged. A reply holding non-ASCII text, or
+  one longer than a single read, reaches the client whole.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
