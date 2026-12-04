@@ -457,6 +457,149 @@
               (list (tree-windows hdmi 2) (tree-windows dvi 3))
               (list (list firefox) (list kitty))))
 
+        ;; Fullscreen across a takeover: kitty fullscreen on DVI, the
+        ;; head that registers second, firefox windowed on HDMI
+        (let ((*takeover-state-path*
+                #P"/tmp/rhizome-test-takeover-fullscreen.sexp")
+              (*pending-fullscreen-requests* nil))
+          (fresh-wm)
+          (let* ((hdmi (head :fs-old-hdmi "HDMI-A-1" 0))
+                 (dvi (head :fs-old-dvi "DVI-D-1" 1920))
+                 (firefox (new-window :fs-old-ff "firefox-id" 1))
+                 (kitty (new-window :fs-old-kitty "kitty-id" 2)))
+            (setf (window-output firefox) hdmi
+                  (window-output kitty) dvi
+                  (gethash firefox *window-workspace*) 1
+                  (gethash kitty *window-workspace*) 1
+                  (window-fullscreen-p kitty) t)
+            (frame-push-window firefox (frame-tree-for hdmi 1))
+            (frame-push-window kitty (frame-tree-for dvi 1))
+            (ignore-errors (delete-file *takeover-state-path*))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (write-takeover-state)))
+          (fresh-wm)
+          (let* ((hdmi (head :fs-new-hdmi "HDMI-A-1" 0))
+                 (dvi (head :fs-new-dvi "DVI-D-1" 1920))
+                 (firefox (new-window :fs-new-ff "firefox-id" 3))
+                 (kitty (new-window :fs-new-kitty "kitty-id" 4)))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (load-takeover-state))
+            (ok "the takeover entry records fullscreen"
+                (list (getf (entry "kitty-id") :fullscreen)
+                      (getf (entry "firefox-id") :fullscreen))
+                '(t nil))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (restore-takeover-placement firefox)
+              (restore-takeover-placement kitty))
+            (ok "a fullscreen window is fullscreen again on its own output"
+                (list (window-fullscreen-p kitty)
+                      (eq (window-output kitty) dvi)
+                      (fullscreen-output kitty)
+                      (and (member kitty *pending-fullscreen-requests*) t))
+                '(t t :fs-new-dvi t))
+            (ok "a windowed window stays windowed"
+                (list (window-fullscreen-p firefox)
+                      (eq (window-output firefox) hdmi)
+                      (and (member firefox *pending-fullscreen-requests*) t))
+                '(nil t nil))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (apply-takeover-trees))
+            (ok "the settled restore queues fullscreen once"
+                (list (count kitty *pending-fullscreen-requests*)
+                      (window-fullscreen-p firefox))
+                '(1 nil)))
+          (ignore-errors (delete-file *takeover-state-path*)))
+
+        ;; A fullscreen window whose output was not registered when it
+        ;; re-registered goes fullscreen once it is on that output
+        (let ((*pending-fullscreen-requests* nil))
+          (fresh-wm)
+          (let* ((dvi (head :fsl-dvi "DVI-D-1" 1920))
+                 (kitty (new-window :fsl-kitty "kitty-id" 3)))
+            (setf *takeover-state*
+                  (list :windows '(("kitty-id" :workspace 1 :number 2
+                                    :output "HDMI-A-1" :fullscreen t))
+                        :trees '((("HDMI-A-1" . 1)
+                                  . (:frame (:rect 0 0 1920 1080) 2)))))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (restore-takeover-placement kitty))
+            (ok "fullscreen waits while the recorded output is missing"
+                (list (eq (window-output kitty) dvi)
+                      (window-fullscreen-p kitty)
+                      *pending-fullscreen-requests*)
+                '(t nil nil))
+            (let ((hdmi (head :fsl-hdmi "HDMI-A-1" 0)))
+              (let ((*standard-output* (make-broadcast-stream)))
+                (apply-takeover-trees))
+              (ok "fullscreen returns on the recorded output once it registers"
+                  (list (eq (window-output kitty) hdmi)
+                        (window-fullscreen-p kitty)
+                        (fullscreen-output kitty)
+                        (and (member kitty *pending-fullscreen-requests*) t))
+                  '(t t :fsl-hdmi t)))))
+
+        ;; A fullscreen window whose recorded head is gone stays
+        ;; windowed on the head it falls back to, so no fullscreen
+        ;; window there loses fullscreen
+        (let ((*pending-fullscreen-requests* nil))
+          (fresh-wm)
+          (let* ((dvi (head :fsg-dvi "DVI-D-1" 1920))
+                 (kitty (new-window :fsg-kitty "kitty-id" 3)))
+            (setf *takeover-state*
+                  (list :windows '(("kitty-id" :workspace 1 :number 2
+                                    :output "HDMI-A-1" :fullscreen t))))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (restore-takeover-placement kitty)
+              (apply-takeover-trees))
+            (ok "fullscreen is not restored on a head other than the recorded one"
+                (list (eq (window-output kitty) dvi)
+                      (window-fullscreen-p kitty)
+                      *pending-fullscreen-requests*)
+                '(t nil nil))))
+
+        ;; A takeover file from a build that recorded no fullscreen
+        ;; still loads, and its windows stay windowed
+        (let ((*takeover-state-path*
+                #P"/tmp/rhizome-test-takeover-nofullscreen.sexp")
+              (*pending-fullscreen-requests* nil))
+          (fresh-wm)
+          (let* ((dvi (head :nf-dvi "DVI-D-1" 1920))
+                 (kitty (new-window :nf-kitty "kitty-id" 3)))
+            (with-open-file (s *takeover-state-path* :direction :output
+                               :if-exists :supersede)
+              (write '(:outputs (("DVI-D-1" . 2))
+                       :windows (("kitty-id" :workspace 2 :output "DVI-D-1"
+                                  :float nil :minimized nil :number 2)))
+                     :stream s))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (load-takeover-state)
+              (restore-takeover-placement kitty)
+              (apply-takeover-trees))
+            (ok "a takeover file without fullscreen still restores placement"
+                (list (eq (window-output kitty) dvi) (window-workspace kitty))
+                '(t 2))
+            (ok "a takeover file without fullscreen leaves windows windowed"
+                (list (window-fullscreen-p kitty) *pending-fullscreen-requests*)
+                '(nil nil)))
+          (ignore-errors (delete-file *takeover-state-path*)))
+
+        ;; A saved connector name compares without case, as in every
+        ;; other output lookup
+        (let ((*pending-fullscreen-requests* nil))
+          (fresh-wm)
+          (let* ((dvi (head :fsc-dvi "DVI-D-1" 1920))
+                 (kitty (new-window :fsc-kitty "kitty-id" 3)))
+            (setf (window-output kitty) dvi
+                  *takeover-state*
+                  (list :windows '(("kitty-id" :workspace 1 :number 2
+                                    :output "dvi-d-1" :fullscreen t))))
+            (let ((*standard-output* (make-broadcast-stream)))
+              (restore-takeover-placement kitty))
+            (ok "fullscreen returns at once when the saved connector differs only in case"
+                (list (eq (window-output kitty) dvi)
+                      (window-fullscreen-p kitty))
+                '(t t))))
+
         ;; window-state.sexp: the remembered output comes back too
         (fresh-wm)
         (let* ((*window-state-path* #P"/tmp/rhizome-test-window-state.sexp")

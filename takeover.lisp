@@ -73,10 +73,12 @@ never matches a connector name. NIL when OUTPUT is NIL."
 
 (defun takeover-window-entry (win)
   "WIN's takeover entry, keyed by its stable identifier. :output is
-the key TAKEOVER-OUTPUT-NAME records WIN's output under."
+the key TAKEOVER-OUTPUT-NAME records WIN's output under.
+:fullscreen is true when WIN is fullscreen."
   (cons (window-identifier win)
         (list :workspace (window-workspace win)
               :output (takeover-output-name (window-output win))
+              :fullscreen (window-fullscreen-p win)
               :float (window-floating-p win)
               :float-x (window-float-x win)
               :float-y (window-float-y win)
@@ -228,8 +230,8 @@ WIN ends on."
   "Per-window restore, called from the :identifier handler AFTER
 the remembered placements and config rules (the live session
 arrangement wins over both). Applies workspace, floating
-geometry, and minimized state. The recorded output wins when it is
-registered; see RESTORE-TAKEOVER-OUTPUT."
+geometry, minimized state, and fullscreen. The recorded output wins
+when it is registered; see RESTORE-TAKEOVER-OUTPUT."
   (when (and *takeover-state* (window-identifier win))
     (let* ((entry (cdr (assoc (window-identifier win)
                                (getf *takeover-state* :windows)
@@ -263,6 +265,12 @@ registered; see RESTORE-TAKEOVER-OUTPUT."
                   (setf (window-float-width win) (getf entry :float-width)))
                 (when (getf entry :float-height)
                   (setf (window-float-height win) (getf entry :float-height))))
+              ;; Fullscreen only once WIN is on its recorded output;
+              ;; APPLY-TAKEOVER-TREES requests it for the rest
+              (when (and (getf entry :fullscreen)
+                         (not (window-fullscreen-p win))
+                         (on-saved-output-p win saved))
+                (queue-fullscreen-request win t))
               (request-manage-dirty)
               (format t "~&; Rhizome: takeover: ~A → output ~A~:[~; (pending)~] workspace ~A~%"
                       (window-identifier win)
@@ -387,7 +395,8 @@ takeover settles, and fit its saved workspace to the output it ends
 on: the per-screen count there, not the count of the output it
 arrived on. When the saved output is still unresolved, because its
 head is gone or the wait ran out before the head was named, WIN keeps
-its output. WIN leaves the frame it holds when its workspace changes."
+its output. WIN leaves the frame it holds when its workspace changes.
+Return true when WIN ends on its saved output."
   (let ((saved (takeover-entry-output entry))
         (workspace (getf entry :workspace)))
     (when saved
@@ -397,11 +406,15 @@ its output. WIN leaves the frame it holds when its workspace changes."
         (let ((fitted (fit-saved-workspace workspace output)))
           (unless (eql fitted (window-workspace win))
             (frame-remove-window win)
-            (assign-window-workspace win fitted)))))))
+            (assign-window-workspace win fitted))))
+      (on-saved-output-p win saved))))
 
 (defun apply-takeover-trees ()
-  "The settled moment: rebuild every workspace's frame tree and
-restore focus, then consume the takeover state."
+  "The settled moment: rebuild every workspace's frame tree and restore
+focus, then consume the takeover state. A recorded fullscreen window
+back on its recorded output, and not yet fullscreen, gets a
+fullscreen request; one that settles elsewhere, because its head is
+gone or was still unnamed when the wait ran out, stays windowed."
   (when *takeover-state*
     ;; Heads unnamed at boot may be named by now. A head can still be
     ;; unnamed when the wait ends or with no output manager; an output
@@ -418,8 +431,13 @@ restore focus, then consume the takeover state."
                                      when (window-identifier w)
                                        collect w)
                              :key #'window-identifier :test #'equal)
-            when win
-              do (settle-takeover-window win (cdr pair))
+            for on-saved-output = (and win
+                                       (settle-takeover-window win (cdr pair)))
+            ;; Only on the recorded head: fullscreen on a fallback head
+            ;; would push that head's fullscreen window out of it
+            when (and on-saved-output (getf (cdr pair) :fullscreen)
+                      (not (window-fullscreen-p win)))
+              do (queue-fullscreen-request win t)
             when (and old-number win)
               do (setf (gethash old-number number-map)
                        (window-number win)))
