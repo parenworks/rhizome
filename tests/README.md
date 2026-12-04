@@ -260,6 +260,19 @@ stubbed river requests. Run with:
   or an error from the command, comes back as an error line, and
   ordinary replies are unchanged. A reply holding non-ASCII text, or
   one longer than a single read, reaches the client whole.
+- `ipc-reply-framing.lisp` - a reply that spans several lines reaches
+  the Lisp client and session/rhizome-cmd whole. On the wire every
+  reply is one line, with a newline sent as \n and a backslash as \\,
+  so a reply holding neither keeps its exact octets.
+- `ipc-request-decoding.lisp` - a request whose multi-byte UTF-8
+  character arrives split across two reads decodes intact.
+- `ipc-client-lifecycle.lisp` - a reply queued for a client that has
+  gone is dropped and never reaches a descriptor that reused the
+  client's number; a client that shuts its write side after its
+  request still gets the reply.
+- `ipc-slow-client.lisp` - a client that sends commands and never
+  reads their replies cannot stall the thread that drains the command
+  queue (the WM's main thread).
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
