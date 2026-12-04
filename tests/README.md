@@ -273,6 +273,12 @@ stubbed river requests. Run with:
 - `ipc-slow-client.lisp` - a client that sends commands and never
   reads their replies cannot stall the thread that drains the command
   queue (the WM's main thread).
+- `ipc-client-idle.lisp` - a client that neither reads its replies
+  nor sends for `*ipc-client-idle-seconds*` is dropped, so it cannot
+  keep other clients from being served; a client that reads slowly
+  but steadily, even 16 KiB at a time, keeps its connection and gets
+  every reply. Every drop for a deadline or the output cap writes one
+  log line naming its reason.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
