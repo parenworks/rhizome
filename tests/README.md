@@ -21,6 +21,9 @@ stubbed river requests. Run with:
   parent shown on another output; it is placed once its size is known
   and a later move is kept; a window already on screen floats where it
   is.
+- `takeover-float-position.lisp` - across a handover a float keeps its
+  saved position and size once its size arrives; a new float, and a
+  restored float with no saved position, are still centred.
 - `dialog-placement.lisp` - dialogs: a window with a parent floats on
   map unless `(:dialogs (:float nil))` or a matching rule with
   `:float nil` says otherwise, once per window, or when its parent

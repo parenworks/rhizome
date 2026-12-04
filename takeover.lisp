@@ -226,12 +226,42 @@ WIN ends on."
   (let ((output (find-saved-output key)))
     (and output (eq output (window-output win)) t)))
 
+(defun takeover-float-keeps-position-p (entry output)
+  "True when takeover ENTRY carries a saved float position that belongs
+to OUTPUT: OUTPUT is the saved output, or the centre of the saved
+rectangle lies on OUTPUT."
+  (let ((x (getf entry :float-x))
+        (y (getf entry :float-y)))
+    (and x y output
+         (or (eq output (find-saved-output (takeover-entry-output entry)))
+             (let ((cx (+ x (floor (or (getf entry :float-width) 0) 2)))
+                   (cy (+ y (floor (or (getf entry :float-height) 0) 2))))
+               (and (<= (output-x output) cx)
+                    (< cx (+ (output-x output) (output-width output)))
+                    (<= (output-y output) cy)
+                    (< cy (+ (output-y output) (output-height output)))))))))
+
+(defun centre-float-on-output (win output)
+  "Centre WIN's float rectangle on OUTPUT. Does nothing when OUTPUT is
+NIL or WIN's float size is unknown."
+  (let ((width (window-float-width win))
+        (height (window-float-height win)))
+    (when (and output width height)
+      (setf (window-float-x win)
+            (+ (output-x output) (floor (- (output-width output) width) 2))
+            (window-float-y win)
+            (+ (output-y output) (floor (- (output-height output) height) 2))))))
+
 (defun restore-takeover-placement (win)
   "Per-window restore, called from the :identifier handler AFTER
 the remembered placements and config rules (the live session
 arrangement wins over both). Applies workspace, floating
 geometry, minimized state, and fullscreen. The recorded output wins
-when it is registered; see RESTORE-TAKEOVER-OUTPUT."
+when it is registered; see RESTORE-TAKEOVER-OUTPUT. A float with a
+saved position keeps it and skips first placement when it lands on
+the output the position belongs to (TAKEOVER-FLOAT-KEEPS-POSITION-P);
+otherwise it is centred on the output it lands on and placed as a new
+float, as is one without a saved position."
   (when (and *takeover-state* (window-identifier win))
     (let* ((entry (cdr (assoc (window-identifier win)
                                (getf *takeover-state* :windows)
@@ -257,14 +287,23 @@ when it is registered; see RESTORE-TAKEOVER-OUTPUT."
               (when (getf entry :float)
                 (unless (window-floating-p win)
                   (float-window win :animate nil))
-                (when (getf entry :float-x)
-                  (setf (window-float-x win) (getf entry :float-x)))
-                (when (getf entry :float-y)
-                  (setf (window-float-y win) (getf entry :float-y)))
                 (when (getf entry :float-width)
                   (setf (window-float-width win) (getf entry :float-width)))
                 (when (getf entry :float-height)
-                  (setf (window-float-height win) (getf entry :float-height))))
+                  (setf (window-float-height win) (getf entry :float-height)))
+                (cond ((takeover-float-keeps-position-p entry (window-output win))
+                       ;; A saved position supersedes first placement
+                       ;; (FLOAT-PLACE-NEW), which would centre the window
+                       (setf (window-float-x win) (getf entry :float-x)
+                             (window-float-y win) (getf entry :float-y))
+                       (remhash win *float-centre-pending*))
+                      ((and (getf entry :float-x) (getf entry :float-y))
+                       ;; The saved position belongs to another output:
+                       ;; centre WIN on the output it landed on until
+                       ;; first placement, so no render moves it to
+                       ;; the output under the saved position
+                       (centre-float-on-output win (window-output win))
+                       (setf (gethash win *float-centre-pending*) t))))
               ;; Fullscreen only once WIN is on its recorded output;
               ;; APPLY-TAKEOVER-TREES requests it for the rest
               (when (and (getf entry :fullscreen)
@@ -396,9 +435,11 @@ on: the per-screen count there, not the count of the output it
 arrived on. When the saved output is still unresolved, because its
 head is gone or the wait ran out before the head was named, WIN keeps
 its output. WIN leaves the frame it holds when its workspace changes.
-Return true when WIN ends on its saved output."
+A float that moves here onto the output its saved position belongs to
+takes that position. Return true when WIN ends on its saved output."
   (let ((saved (takeover-entry-output entry))
-        (workspace (getf entry :workspace)))
+        (workspace (getf entry :workspace))
+        (before (window-output win)))
     (when saved
       (restore-takeover-output win saved))
     (let ((output (window-output win)))
@@ -407,6 +448,12 @@ Return true when WIN ends on its saved output."
           (unless (eql fitted (window-workspace win))
             (frame-remove-window win)
             (assign-window-workspace win fitted))))
+      (when (and (window-floating-p win)
+                 (not (eq output before))
+                 (takeover-float-keeps-position-p entry output))
+        (setf (window-float-x win) (getf entry :float-x)
+              (window-float-y win) (getf entry :float-y))
+        (remhash win *float-centre-pending*))
       (on-saved-output-p win saved))))
 
 (defun apply-takeover-trees ()
