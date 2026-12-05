@@ -819,10 +819,10 @@ the output's corner.
 
 StumpWM has no default keys for these, so rhizome binds none. Run
 them from the command palette (=C-t x=) or =rhizome-cmd=, or bind them
-in your config. =C-t o= and =C-t O= are free in the default map:
+in your config. =C-t o= runs =fnext=, which walks the frames of every
+output; =C-t O= is free in the default map:
 
 #+begin_src lisp
-(define-prefix-key 111 (lambda () (focus-next-output)) "next output")  ; C-t o
 (define-prefix-key 79 (lambda () (move-window-next-output))
                    "move window to next output")                      ; C-t O
 #+end_src

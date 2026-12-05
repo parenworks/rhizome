@@ -22,6 +22,9 @@
 (defparameter *expose-prev-focus* nil
   "The focused window before expose started (Escape restores it).")
 
+(defparameter *expose-output* nil
+  "The output expose is open on, or NIL when it is closed.")
+
 (defun expose-grid (output workspace)
   "Aspect-fit placements (WIN x y w h) for the workspace's windows,
 row-major grid over the output's content area."
@@ -130,6 +133,7 @@ PICKED (the pre-expose focus by default)."
       (dolist (save frame-saves)
         (setf (frame-windows (first save)) (rest save))))
     (setf *expose-active* nil
+          *expose-output* nil
           *expose-saved* nil
           *expose-order* nil
           *expose-prev-focus* nil)
@@ -148,6 +152,7 @@ PICKED (the pre-expose focus by default)."
       (enter-prefix-mode)
       (when *prefix-mode-active*
         (setf *expose-active* t
+              *expose-output* out
               *prefix-expiry* (+ (get-universal-time) 60))
         (show-message "expose: 1-9/0, arrows+Return, or click; Esc cancels"
                       60)))))

@@ -719,6 +719,12 @@ by setup-default-prefix-bindings, which directs the writes to
   (define-prefix-key 98 (lambda () (toggle-bar)) "toggle bar")   ; b
   ;; C-t f - label the frames and pick one (StumpWM's fselect)
   (define-prefix-key 102 (lambda () (enter-fselect)) "select frame by label") ; f
+  ;; C-t o - focus the next frame, across every output (StumpWM's fnext)
+  (define-prefix-key 111 (lambda ()
+                           (let ((out (current-output)))
+                             (when out
+                               (focus-next-frame out))))
+                         "next frame")                            ; o
   ;; C-t F - float/tile the focused window (GIMP-style floats)
   (define-prefix-key 70 (lambda () (toggle-float-focused)) "float/tile window") ; F
   ;; C-t d - go to the last dialog that opened on a hidden workspace

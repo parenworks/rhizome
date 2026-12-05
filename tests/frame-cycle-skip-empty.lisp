@@ -1,4 +1,4 @@
-;;; Tests for (:frames (:cycle-skips-empty ...)), which decides whether
+;;; Tests for (:frames (:cycle-skips-empty ...)), which sets whether
 ;;; fnext and fprev stop on empty frames:
 ;;;
 ;;; - the default still stops on an empty frame (control);

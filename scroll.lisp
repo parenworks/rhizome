@@ -201,6 +201,24 @@ focus did not follow it to another output."
                 (focus-window (nth pos columns) seat)))))
         (scroll-ensure-focused-visible output workspace)))))
 
+(defun scroll-column-in-view-p (output x y w h)
+  "True when the column rectangle X Y W H overlaps OUTPUT's usable
+area. scroll-render-decisions shows a column only when this holds."
+  (multiple-value-bind (ux uy uw uh) (output-usable-area output)
+    (and (< x (+ ux uw)) (> (+ x w) ux)
+         (< y (+ uy uh)) (> (+ y h) uy))))
+
+(defun scroll-window-in-view-p (output workspace win)
+  "True when WIN occupies a column of the ribbon on OUTPUT/WORKSPACE and
+that column overlaps OUTPUT's usable area at the current scroll offset.
+NIL for a column scrolled out of view, a window in no column, or a
+workspace with no ribbon."
+  (let ((column (and (scroll-state output workspace)
+                     (assoc win (scroll-layout-columns output workspace)
+                            :test #'eq))))
+    (and column
+         (apply #'scroll-column-in-view-p output (rest column)))))
+
 (defun scroll-render-decisions (output workspace wins)
   "Render-sequence decisions for the ribbon: place every column's
 window at its scrolled rectangle, focused column highlighted.
@@ -218,8 +236,7 @@ hide logic."
                      (gethash (window-proxy win) *windows*)
                      (not (window-minimized-p win))
                      (not (window-floating-p win))
-                     (< x (+ ux uw)) (> (+ x w) ux)
-                     (< y (+ uy uh)) (> (+ y h) uy))
+                     (scroll-column-in-view-p output x y w h))
             (make-window-node win)
             (multiple-value-bind (ax ay)
                 (animation-apply win x y
