@@ -39,6 +39,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              prefix-key-log \
              float-stacking \
              drag-cancel \
+             stall-watchdog \
              idle-wait \
              frame-pacing \
              workspace-slide

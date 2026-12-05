@@ -1526,6 +1526,7 @@ rhizome/
   eval-prompt.lisp                    — Live eval prompt (MOD+;)
   bar.lisp                            — Configurable status bar / mode-line (own process)
   wm-protocol.lisp                    — Manage/render sequence loop, Wayland connection, registry
+  stall-watchdog.lisp                 - Main-loop stall reports with a backtrace (:debug :stall-ms)
   window.lisp                         — Window management (dimensions, focus, borders, auto-focus)
   output.lisp                         — Output/monitor tracking
   heads.lisp                          - Current output; focus and move windows across outputs
