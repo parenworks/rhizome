@@ -548,6 +548,15 @@ follows it."
   (move-window-output-right)
   "ok")
 
+(define-command :display-layout (output args)
+  "Lay out the outputs from (:displays :layout) now."
+  (declare (ignore output args))
+  (ecase (display-apply-layout)
+    (:applied "display layout: applied")
+    (:unchanged "display layout: already in place")
+    (:pending "display layout: queued behind a pending layout")
+    (:no-layout "display layout: no (:displays :layout) configured")
+    (:no-manager "display layout: no output manager")))
 
 (define-command :toggle-bar (output args)
   "Toggle the status bar."
