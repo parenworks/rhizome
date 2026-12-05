@@ -177,6 +177,11 @@ stubbed river requests. Run with:
   and leaves no trace once it runs a command, is aborted, times out,
   or fails to open its capture surface; and the pointer's output
   counts only before focus first lands.
+- `workspace-number-output.lisp` - after focus-next-output moves
+  keyboard focus off the first output, a digit in the prefix map,
+  MOD with a digit, and a workspace number with no output named all
+  switch the workspace of the output focus moved to; the first
+  output's workspace stays as it was.
 - `ribbon-clip.lisp` - a ribbon on the second of two outputs: a
   column wholly outside its output is hidden, a column across an
   edge is clipped to the output's usable area, and the clip clears
