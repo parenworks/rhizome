@@ -52,7 +52,7 @@ offers it (or after the manager says finished).")
        ;; Connector names are known now: per-screen workspace
        ;; counts from (:workspaces :screens) apply
        (when (fboundp 'reconcile-workspace-counts)
-         (funcall 'reconcile-workspace-counts))
+         (funcall 'reconcile-workspace-counts :done t))
        ;; Heads are named now: a takeover waiting on connector names
        ;; resolves in the next manage pass (takeover.lisp, loads later)
        (when (and *wm-proxy*
@@ -79,6 +79,7 @@ offers it (or after the manager says finished).")
     (:position
      (display-head-put head :position (cons (first args) (second args))))
     (:scale (display-head-put head :scale (first args)))
+    (:transform (display-head-put head :transform (first args)))
     (:finished (remhash head *display-heads*))))
 
 (defun display-mode-event (mode event-name &rest args)
@@ -102,20 +103,23 @@ the result back to the hash."
     (setf (getf state key) value)
     (setf (gethash mode *display-modes*) state)))
 
-(defun output-connector-name (output)
-  "The connector name (e.g. \"eDP-2\") of the output-management head
-at OUTPUT's position - the identity that survives unplug/replug and
-river restarts. The raw wl_output name is a registry global number,
-unstable across replug and meaningless to a human (#32). Falls back
-to the raw name when no head matches."
-  (or (loop for state in (display-heads)
-            for pos = (getf state :position)
-            when (and pos
-                      (= (car pos) (output-x output))
-                      (= (cdr pos) (output-y output)))
-              return (getf state :name))
-      (let ((raw (output-wl-output-name output)))
-        (and raw (princ-to-string raw)))))
+(defun display-logical-size (mode scale &optional (transform 0))
+  "Logical size of a head showing MODE at SCALE under TRANSFORM, as
+(values w h): the mode's pixel size divided by SCALE and truncated,
+as wlroots computes an output's effective resolution, with width and
+height swapped for a transform that turns the head a quarter: an odd
+wl_output.transform value, or its keyword (:|90|, :|270|, :FLIPPED-90,
+:FLIPPED-270). 0 0 when MODE or its size is unknown; a missing or
+non-positive SCALE counts as 1."
+  (let* ((info (and mode (gethash mode *display-modes*)))
+         (scale (if (and (realp scale) (plusp scale)) scale 1))
+         (w (truncate (or (getf info :width) 0) scale))
+         (h (truncate (or (getf info :height) 0) scale)))
+    (if (if (integerp transform)
+            (oddp transform)
+            (member transform '(:|90| :|270| :flipped-90 :flipped-270)))
+        (values h w)
+        (values w h))))
 
 (defun display-heads ()
   "All tracked heads as state plists, ordered by name."
