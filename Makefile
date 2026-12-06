@@ -29,7 +29,8 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              module-sources output-rules-by-name output-hotplug find-output-pointer border-colours \
              ipc-socket-path ipc-command-args example-config layout-rule-frames \
              compositor-loss launch-directory bar-launch-core \
-             multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline titlebars xdg-paths bar-system-modules fselect colon-command
+             multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline titlebars xdg-paths bar-system-modules fselect colon-command \
+             keyboard-output
 
 .PHONY: all build test install docs clean help
 
