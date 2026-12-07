@@ -785,9 +785,12 @@ new windows auto-insert into the frame tree without frame surgery.
 
 Each output keeps its own workspaces and frame trees, and one output
 is current at a time, as in StumpWM. The current output is the output
-of the focused window; failing that, the output you last selected
-with the commands below; failing that, the output under the pointer;
-failing that, the first output.
+of the focused window; failing that, the output keyboard focus last
+moved to, by the commands below, by focusing a window or a frame (an
+empty one included), or by a workspace switch that clears focus;
+failing that, while a prefix key sequence runs, the output that was
+current when its prefix key was pressed; failing that, the output
+under the pointer; failing that, the first output.
 
 New windows open on the current output, in its current frame. Prefix
 commands, =MOD+1..9=, =MOD+J/K=, =MOD+Space=, and every IPC command act

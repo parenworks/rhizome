@@ -169,6 +169,19 @@ stubbed river requests. Run with:
   clears focus), moving a window across outputs (frame left behind
   and pruned, adoption on the target, float offsets), and IPC
   commands acting on the current output.
+- `keyboard-output.lisp` - keyboard commands and new windows act on
+  the output holding keyboard focus, whatever the pointer rests on:
+  focusing a frame (an empty one included) and a workspace switch
+  that clears focus make their output current; a prefix key sequence
+  keeps the output current at its prefix key for its own commands
+  and leaves no trace once it runs a command, is aborted, times out,
+  or fails to open its capture surface; and the pointer's output
+  counts only before focus first lands.
+- `workspace-number-output.lisp` - after focus-next-output moves
+  keyboard focus off the first output, a digit in the prefix map,
+  MOD with a digit, and a workspace number with no output named all
+  switch the workspace of the output focus moved to; the first
+  output's workspace stays as it was.
 - `ribbon-clip.lisp` - a ribbon on the second of two outputs: a
   column wholly outside its output is hidden, a column across an
   edge is clipped to the output's usable area, and the clip clears
@@ -254,6 +267,35 @@ stubbed river requests. Run with:
   from execute-command; wse and putsel take the rest of the line,
   spaces included; scratchpad with no argument keeps the default
   scratchpad. Downstream calls stubbed.
+- `ipc-reply-printing.lisp` - IPC and eval-prompt replies print any
+  result, a frame or a circular list included, as a bounded string
+  without killing or hanging the WM; a value that cannot be printed,
+  or an error from the command, comes back as an error line, and
+  ordinary replies are unchanged. A reply holding non-ASCII text, or
+  one longer than a single read, reaches the client whole.
+- `ipc-reply-frame-tree.lisp` - a command whose handler returns a
+  frame tree built with split-frame beside a circular list, dispatched
+  as an IPC command line, gets a bounded reply that starts with
+  `(#S(FRAME`, and the next command still answers.
+- `ipc-reply-framing.lisp` - a reply that spans several lines reaches
+  the Lisp client and session/rhizome-cmd whole. On the wire every
+  reply is one line, with a newline sent as \n and a backslash as \\,
+  so a reply holding neither keeps its exact octets.
+- `ipc-request-decoding.lisp` - a request whose multi-byte UTF-8
+  character arrives split across two reads decodes intact.
+- `ipc-client-lifecycle.lisp` - a reply queued for a client that has
+  gone is dropped and never reaches a descriptor that reused the
+  client's number; a client that shuts its write side after its
+  request still gets the reply.
+- `ipc-slow-client.lisp` - a client that sends commands and never
+  reads their replies cannot stall the thread that drains the command
+  queue (the WM's main thread).
+- `ipc-client-idle.lisp` - a client that neither reads its replies
+  nor sends for `*ipc-client-idle-seconds*` is dropped, so it cannot
+  keep other clients from being served; a client that reads slowly
+  but steadily, even 16 KiB at a time, keeps its connection and gets
+  every reply. Every drop for a deadline or the output cap writes one
+  log line naming its reason.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.

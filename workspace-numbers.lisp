@@ -143,10 +143,10 @@ when it names neither. No range check for numbers."
 
 ;;; --- User-facing entry points (display numbers) ---
 
-(defun switch-to-workspace-number (number &optional (output (first (all-outputs))))
-  "Show the workspace NUMBER names in display numbering on OUTPUT.
-A number outside OUTPUT's workspaces shows a message naming the
-range instead."
+(defun switch-to-workspace-number (number &optional (output (current-output)))
+  "Show the workspace NUMBER names in display numbering on OUTPUT,
+by default the current output. A number outside OUTPUT's workspaces
+shows a message naming the range instead."
   (when output
     (let ((workspace (workspace-from-display number)))
       (if (valid-workspace-p output workspace)
