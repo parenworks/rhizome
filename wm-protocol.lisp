@@ -260,6 +260,36 @@ One of :idle, :managing, :waiting-render, :rendering.")
      ;; via their events.
      nil)))
 
+(defun handle-registry-global-remove (name)
+  "Forget the wl_output bound from registry global NAME when that global
+goes away: remove it from *WL-OUTPUT-PROXIES*, *WL-OUTPUT-MODES*, and
+*WL-OUTPUT-POSITIONS*, and release the proxy. A wl_output bound below
+version 3 has no release request and is only forgotten. Other globals
+are ignored."
+  (let ((entry (find name *wl-output-proxies* :key #'cdr :test #'eql)))
+    (when entry
+      (let ((proxy (car entry)))
+        (setf *wl-output-proxies* (remove entry *wl-output-proxies*))
+        (remhash proxy *wl-output-modes*)
+        (remhash proxy *wl-output-positions*)
+        (handler-case
+            (when (>= (wl:wl-proxy-version proxy) 3)
+              (wl:wl-output.release proxy))
+          (error (e)
+            (format t "~&; Rhizome: releasing wl_output ~A failed: ~A~%" name e)))
+        (format t "~&; Rhizome: wl_output global ~A removed~%" name)))))
+
+(defun handle-registry-event (registry event-name &rest args)
+  "Handle a wl_registry event on REGISTRY: :global binds the global
+through HANDLE-REGISTRY-GLOBAL, and :global-remove forgets it through
+HANDLE-REGISTRY-GLOBAL-REMOVE."
+  (case event-name
+    (:global
+     (destructuring-bind (name interface version) args
+       (handle-registry-global registry name interface version)))
+    (:global-remove
+     (handle-registry-global-remove (first args)))))
+
 ;;; --- Window manager event handling --
 
 (defun setup-wm-hooks (wm)
@@ -646,9 +676,7 @@ queues that nothing wakes it for."
     (let ((registry (wl:wl-display.get-registry display)))
       (setf *registry* registry)
       (push (lambda (event-name &rest args)
-              (when (eq event-name :global)
-                (destructuring-bind (name interface version) args
-                  (handle-registry-global registry name interface version))))
+              (apply #'handle-registry-event registry event-name args))
             (wl:wl-proxy-hooks registry))
 
       ;; Initial roundtrip to discover and bind globals

@@ -526,6 +526,49 @@ area appears whole within one of LINES."
           (ok "a message shortens when a mode change shortens its output"
               (and size (<= (+ (second size) 60 (* 2 *message-output-margin*)) 200))
               t)))
+      (clear-message)
+
+      ;; --- A wl_output global going away ---
+
+      (reset-outputs)
+      (let ((gone (make-instance 'wl:wl-output :version 3))
+            (kept (make-instance 'wl:wl-output :version 3))
+            (released nil))
+        (setf (symbol-function 'wl:wl-output.release)
+              (lambda (proxy)
+                (push proxy released)
+                nil))
+        (select (make-output :left 41 2560))
+        (make-output :right 42 1920)
+        (setf *wl-output-proxies* (list (cons kept 42) (cons gone 41))
+              (gethash gone *wl-output-modes*) '(2560 . 1440)
+              (gethash gone *wl-output-positions*) '(0 . 0))
+        (check (show-message "on the left" 30))
+        (check (with-output-to-string (*standard-output*)
+                 (handle-registry-event :registry :global-remove 41)))
+        (ok "a removed wl_output global is no longer bound"
+            (mapcar #'cdr *wl-output-proxies*)
+            '(42))
+        (ok "a removed wl_output's mode and position are forgotten"
+            (list (gethash gone *wl-output-modes*)
+                  (gethash gone *wl-output-positions*))
+            '(nil nil))
+        (ok "a removed wl_output is released"
+            (and (equal released (list gone)) t)
+            t)
+        (ok "a popup on the removed wl_output's output names no wl_output"
+            (null (layer-surface-output))
+            t)
+        (check (message-drain))
+        (ok "a message on the removed wl_output opens again for river to place"
+            (list (requests-under "rhizome-message")
+                  (null (request-output "rhizome-message")))
+            '(2 t))
+        (check (with-output-to-string (*standard-output*)
+                 (handle-registry-event :registry :global-remove 99)))
+        (ok "removing another global leaves the bound wl_outputs alone"
+            (list (mapcar #'cdr *wl-output-proxies*) (length released))
+            '((42) 1)))
       (clear-message))
 
     (format t "~&=== ~A passed, ~A failed ===~%" pass fail)

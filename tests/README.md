@@ -72,7 +72,9 @@ stubbed river requests. Run with:
   - the which-key help for the default keymap fits the window on a wide
     and a narrow output, and after moving from a wide output to a
     narrow one; each entry narrower than the window stays on one line,
-    and only an entry wider than the window wraps.
+    and only an entry wider than the window wraps;
+  - a wl_output whose registry global goes away is released and no
+    longer bound, so no popup names it.
 - `frames.lisp` — frame tree operations: splits, merges, resizes,
   directional focus, cycling, tree construction from rectangles,
   layout templates, and manage/render integration.
