@@ -6,6 +6,7 @@
   (:export
    ;; Main entry point
    #:run
+   #:main
    #:stop
    ;; Layout commands
    #:define-layout

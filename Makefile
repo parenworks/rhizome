@@ -44,6 +44,16 @@ help:
 	@echo "  make clean    purge the project's fasl cache"
 	@echo "Variables: SBCL, TYPST, SUITES (space-separated suite list)"
 
+binary:
+	@echo ";;; Building the standalone rhizome binary (deploy)..."
+	@mkdir -p bin
+	@$(SBCL) --non-interactive \
+	   --eval '(ql:quickload :rhizome)' \
+	   --eval '(setf rhizome::*bar-process-mode* t)' \
+	   --eval "(setf rhizome::*rhizome-version* \"$$(git describe --tags --abbrev=0 | sed 's/^v//')\")" \
+	   --eval '(sb-ext:save-lisp-and-die "bin/rhizome" :executable t :compression t :toplevel (function rhizome:main))'
+	@echo ";;; binary OK: bin/rhizome (run: bin/rhizome | bin/rhizome --bar | bin/rhizome --version)"
+
 build:
 	@echo ";;; Building rhizome (compile check)..."
 	@$(SBCL) --non-interactive \
