@@ -124,6 +124,13 @@ re-sends the presentation mode (apply-presentation-mode diffs it)."
 
     (:removed
      (format t "~&; Rhizome: output removed~%")
+     ;; Drop the dead output's wl_output from the registry-name pairs:
+     ;; a stale pair hands the launcher a destroyed proxy
+     (let ((pair (find (output-proxy output) *wl-output-proxies*
+                       :key #'car :test #'eq)))
+       (when pair
+         (setf *wl-output-proxies*
+                 (remove pair *wl-output-proxies* :test #'eq))))
      (handler-case (migrate-output-windows output)
        (error (e)
          (format t "~&; Rhizome: window migration failed: ~A~%" e)))
@@ -162,6 +169,25 @@ there is nothing to do but let them go."
 (defun all-outputs ()
   "Return a list of all registered outputs."
   (loop for output being the hash-values of *outputs* collect output))
+
+(defun adopt-orphaned-windows ()
+  "Self-healing invariant, run at the START of every manage sequence:
+any window whose output is not a live output (an unplug raced its
+registration, a takeover restored it onto a dead output, a migration
+list was stale) is re-stamped onto the current output, keeping its
+workspace. Without this, such a window sits on NOBODY'S render pass -
+never hidden, never laid out, visible on every workspace."
+  (let ((live (all-outputs))
+        (fallback (current-output)))
+    (when (and live fallback)
+      (dolist (win (all-windows))
+        (let ((out (window-output win)))
+          (when (and out (not (member out live :test #'eq)))
+            (format t "~&; Rhizome: adopting orphaned window ~A onto ~A~%"
+                    (or (window-app-id win) "?")
+                    (or (output-connector-name fallback) "?"))
+            (setf (window-output win) fallback)
+            (frame-remove-window win)))))))
 
 (defun find-output-for-window (win)
   "The output a new, unplaced WIN opens on: the manage pass's arrival

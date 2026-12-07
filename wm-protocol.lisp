@@ -161,6 +161,10 @@ answered with another sequence — a self-sustaining churn."
 ;;; The protocol requires strict ordering of manage and render sequences.
 ;;; We track the current state to enforce this.
 
+(defvar *dispatch-error-logged-p* nil
+  "The first event-dispatch error is logged; destroyed-proxy repeats
+stay quiet (the late event stream after an output unplug).")
+
 (defvar *sequence-state* :idle
   "Current state in the manage/render sequence loop.
 One of :idle, :managing, :waiting-render, :rendering.")
@@ -328,6 +332,10 @@ with (:debug (:events t)) when diagnosing."
   "Begin a manage sequence. Process all pending state changes and send
 window management decisions to the compositor."
   (sequence-state-enter :managing)
+
+  ;; Self-heal first: windows on dead outputs (unplug races, stale
+  ;; takeover state) get adopted before any placement decisions
+  (adopt-orphaned-windows)
 
   ;; Let the tiling engine apply window management decisions
   ;; (propose dimensions, set focus, set tiled state, etc.)
@@ -687,7 +695,16 @@ internals (%WL-DISPLAY-SOCKET and the wire %FD)."
                  (when (wl:wl-display-listen display)
                    (wl:wl-display-dispatch-event display))
                (error (e)
-                 (format t "~&; Rhizome: error in event dispatch: ~A~%" e)))
+                 ;; Events for proxies destroyed with their output arrive
+                 ;; in a late stream after an unplug; each is CONSUMED
+                 ;; (the message is read before the proxy lookup fails),
+                 ;; so the loop stays healthy. Log the first, then stay
+                 ;; quiet about the class.
+                 (unless (and *dispatch-error-logged-p*
+                              (search "WL-DESTROYED-PROXY"
+                                      (princ-to-string e)))
+                   (setf *dispatch-error-logged-p* t)
+                   (format t "~&; Rhizome: error in event dispatch: ~A~%" e))))
              ;; River gone: stop, or the loop sleeps on a dead socket
              (when (display-connection-lost-p display)
                (format t "~&; Rhizome: compositor connection lost~%")
