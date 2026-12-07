@@ -151,6 +151,12 @@ stubbed river requests. Run with:
   (C-t, C-', set-prefix-key to s-t), zero-argument and event-taking
   bindings with their specials, sticky keymaps, and grabs skipped for
   an unmapped modifier until set-modifier maps it.
+- `prefix-help-key.lisp` - `?` in the prefix map shows the same
+  bindings listing as `C-t h b`, under the default prefix key and after
+  set-prefix-key moves it, and adds no top-level grab. A user binding
+  or unbind of `?` overrides the default and holds through a rebuild
+  of the defaults and a move of the prefix key. One section presses
+  `C-t ?` as river delivers it: Shift with evdev 53.
 - `key-grabs.lisp` - grab sync against stubbed river requests: river
   grabs exactly the first keys the top keymaps bind; binding,
   unbinding, undefine-key, set-user-mod, set-modifier, set-prefix-key,
