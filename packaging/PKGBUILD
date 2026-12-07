@@ -10,7 +10,7 @@
 
 pkgname=rhizome
 pkgver=0.5.0
-_pkgver_full=0.5.0-alpha.1
+_pkgver_full=0.5.0-alpha.2
 pkgrel=1
 pkgdesc="StumpWM-style, programmable window manager for the river Wayland compositor (Common Lisp)"
 arch=('x86_64')
