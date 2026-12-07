@@ -1,7 +1,0 @@
-[Desktop Entry]
-Name=Rhizome (river)
-Comment=StumpWM-style window management on the river Wayland compositor
-Exec=/usr/bin/rhizome-session
-TryExec=/usr/bin/river
-Type=Application
-DesktopNames=river;Rhizome
