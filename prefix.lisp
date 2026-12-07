@@ -132,9 +132,25 @@ the surface maps and receives keyboard focus."
   "True when the globals the capture surface needs are bound."
   (and *compositor* *shm* *layer-shell* t))
 
+(defun prefix-capture-open-p ()
+  "True while a key sequence holds an open capture surface."
+  (and *prefix-mode-active* *prefix-state* t))
+
+(defun drop-queued-window-focus ()
+  "Remove the queued focus requests that name a window, keeping queued
+focus clears. Return the number removed. A window focus sent while
+the capture surface is open, or before it maps, gives that window the
+keys typed in the sequence; closing the capture queues each seat's
+focused window again."
+  (let ((dropped (count-if #'car *pending-focus-requests*)))
+    (setf *pending-focus-requests*
+          (remove-if #'car *pending-focus-requests*))
+    dropped))
+
 (defun open-prefix-capture-surface ()
   "Create the invisible keyboard-exclusive layer surface that routes
-keys to the WM's wl_keyboard, and set *prefix-mode-active*."
+keys to the WM's wl_keyboard, set *prefix-mode-active*, and drop the
+queued window focus requests (see DROP-QUEUED-WINDOW-FOCUS)."
   ;; Free any buffer the previous state still holds; a no-op when
   ;; its close already freed it
   (when *prefix-state*
@@ -169,6 +185,8 @@ keys to the WM's wl_keyboard, and set *prefix-mode-active*."
         (rwm:zwlr-layer-surface-v1.set-keyboard-interactivity
           layer-surface :exclusive)
         (setf *prefix-mode-active* t)
+        ;; A sequence that just ended queued the window's focus again
+        (drop-queued-window-focus)
         (wl:wl-surface.commit surface)))))
 
 (defun merged-keymap (maps)
