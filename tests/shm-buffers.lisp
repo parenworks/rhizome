@@ -179,7 +179,11 @@
               (- (shm-test-live-fds) base) 1)
           (fire :closed)
           (ok "closed message: no shm fd left" (- (shm-test-live-fds) base) 0)
-          (ok "closed message: the state is dropped" *message-state* nil)
+          ;; The message is kept, and opens again when the current
+          ;; output or its size changes
+          (ok "closed message: the window is marked closed"
+              (and *message-state* (gethash :closed *message-state*) t)
+              t)
 
           ;; A second message before the first surface is configured
           (setf base (shm-test-live-fds) *message-state* nil

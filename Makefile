@@ -40,7 +40,8 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              drag-cancel \
              idle-wait \
              frame-pacing \
-             workspace-slide
+             workspace-slide \
+             popup-output
 
 .PHONY: all build test install docs clean help
 

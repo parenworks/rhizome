@@ -71,6 +71,16 @@ See the file header for the order of precedence."
             (pointer-output)
             (first outputs))))))
 
+(defun layer-surface-output (&optional (output (current-output)))
+  "The wl_output proxy that puts a layer surface on OUTPUT, by default
+the current output: the bound wl_output whose registry name is
+OUTPUT's wl-output name. NIL when OUTPUT is NIL, has no wl-output name,
+or has no bound wl_output; a layer surface with no output is placed by
+river."
+  (let ((name (and output (output-wl-output-name output))))
+    (and name
+         (car (find name *wl-output-proxies* :key #'cdr :test #'eql)))))
+
 (defun adjacent-output (output delta)
   "The output DELTA steps from OUTPUT in all-outputs-sorted order (top
 to bottom, then left to right), wrapping at either end. OUTPUT itself

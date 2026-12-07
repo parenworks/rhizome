@@ -242,6 +242,13 @@
                (let ((*message-height* 22))
                  (multiple-value-list (fselect-message-rect left)))
                (list 610 529 700 22))
+        (check "the message window box on a narrow output is the window's own width"
+               (let ((*message-height* 22))
+                 (multiple-value-list
+                  (fselect-message-rect
+                   (make-instance 'rhizome-output :proxy :fs-narrow
+                                                  :width 400 :height 1080))))
+               (list 16 529 368 22))
         (check "a left frame on a wide head: top-left corner"
                (fselect-label-corner left (window-frame t1)) :top-left)
         (check "a right frame on a wide head: top-right corner"

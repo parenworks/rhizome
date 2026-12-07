@@ -9,6 +9,18 @@
 ;; Never start the bar from a test run
 (configure '(:bar (:enabled nil)))
 
+(defun which-key-lists-p (key text)
+  "True when KEY, a key description, heads an entry anywhere in the
+which-key TEXT: at the start of a row or after the three spaces between
+entries. The title line is skipped."
+  (and (some (lambda (row)
+               (some (lambda (entry)
+                       (string= key (subseq entry 0 (or (position #\Space entry)
+                                                        (length entry)))))
+                     (cl-ppcre:split "   " row)))
+             (rest (cl-ppcre:split "\\n" text)))
+       t))
+
 (let ((pass 0) (fail 0) (requests '()) (live (make-hash-table))
       (manage-requests 0) (messages '()))
   (labels ((ok (name actual expected)
@@ -215,6 +227,9 @@
     ;; --- Undefined keys inside a sequence ---
     (let ((ran nil))
       (define-prefix-key 119 (lambda () (setf ran t)))
+      (ok "which-key lists a bound key wherever it sits in a row"
+          (which-key-lists-p "w" (which-key-text "C-t" *prefix-map*))
+          t)
       (call-if 'undefine-key *prefix-map* "w")
       (ok "an undefined key is not enumerated"
           (find (make-key 119) (keymap-keys *prefix-map*) :test #'equal)
@@ -229,7 +244,7 @@
           (and (first messages) (search "is unbound" (first messages)) t)
           t)
       (ok "which-key does not list it"
-          (search (format nil "~%w ") (which-key-text "C-t" *prefix-map*))
+          (which-key-lists-p "w" (which-key-text "C-t" *prefix-map*))
           nil))
 
     (sync)

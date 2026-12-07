@@ -54,6 +54,25 @@ stubbed river requests. Run with:
   mapping, the focused window closing, or an IPC focus command sends
   river no window focus; when it closes, the window the window manager
   focused in the meantime gets it.
+- `popup-output.lisp` - which output the keyboard popups open on, and
+  how the message window fits it:
+  - the prefix capture, the message window, the prompt, and the eval
+    prompt open on the current output's wl_output, and on none (river
+    places them) with no current output or one with no bound wl_output;
+  - a message showing on another output moves to the current output,
+    keeping its text and time on screen, and draining again opens no
+    further window; a live message whose window the compositor closes
+    opens again on the current output; an error while a message moves
+    is logged and hides the message;
+  - the message window fits a narrow output, keeps a margin at each
+    side of a tiny one, and resizes when it moves to a narrower output
+    or a mode change narrows or shortens its own; a line wider than the
+    window wraps so every line drawn fits inside it; on a short output
+    the text is cut and a marker takes the last line;
+  - the which-key help for the default keymap fits the window on a wide
+    and a narrow output, and after moving from a wide output to a
+    narrow one; each entry narrower than the window stays on one line,
+    and only an entry wider than the window wraps.
 - `frames.lisp` — frame tree operations: splits, merges, resizes,
   directional focus, cycling, tree construction from rectangles,
   layout templates, and manage/render integration.
