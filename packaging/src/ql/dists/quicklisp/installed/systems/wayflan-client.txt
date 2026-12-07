@@ -1,0 +1,1 @@
+dists/quicklisp/software/wayflan-20261129-git/wayflan-client.asd

@@ -14,6 +14,10 @@ _pkgver_full=0.5.0-alpha.1
 pkgrel=1
 pkgdesc="StumpWM-style, programmable window manager for the river Wayland compositor (Common Lisp)"
 arch=('x86_64')
+# !strip: the SBCL image's core is embedded in the executable's data
+# sections - strip guts it (18MB binary -> 453KB, 'Can't find
+# sbcl.core'). !debug: no debug-package split for the same reason.
+options=(!strip !debug)
 url="https://github.com/parenworks/rhizome"
 license=('AGPL-3.0-only')
 depends=('river' 'freetype2' 'fontconfig')
@@ -32,7 +36,7 @@ optdepends=(
   'wlopm: DPMS on idle'
   'python-pywal: theme-from-wallpaper'
 )
-source=("rhizome::git+file:///home/glenn/SourceCode/rhizome"
+source=("git+https://github.com/parenworks/rhizome.git#tag=v${_pkgver_full}"
         "quicklisp.lisp::https://beta.quicklisp.org/quicklisp.lisp")
 sha256sums=('SKIP'
             'SKIP')
@@ -57,6 +61,7 @@ prepare() {
 
 build() {
   _cd
+  mkdir -p bin
   # FASLs land in the build tree's cache (never the user's)
   export XDG_CACHE_HOME="${srcdir}/cache"
   export SBCL_HOME=""

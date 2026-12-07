@@ -1,0 +1,1 @@
+dists/quicklisp/software/global-vars-20261129-git/global-vars.asd

@@ -1,0 +1,1 @@
+/home/glenn/SourceCode/rhizome/packaging/quicklisp.lisp

@@ -1,0 +1,1 @@
+dists/quicklisp/software/zpb-exif-release-1.2.5/zpb-exif.asd

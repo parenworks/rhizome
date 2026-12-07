@@ -3,7 +3,7 @@
 	filemode = true
 	bare = true
 [remote "origin"]
-	url = https://github.com/parenworks/rhizome.git
+	url = file:///home/glenn/SourceCode/rhizome
 	tagOpt = --no-tags
 	fetch = +refs/*:refs/*
 	mirror = true
