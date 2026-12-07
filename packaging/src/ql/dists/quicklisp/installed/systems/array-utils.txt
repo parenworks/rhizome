@@ -1,1 +1,0 @@
-dists/quicklisp/software/array-utils-20260101-git/array-utils.asd

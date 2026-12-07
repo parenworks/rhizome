@@ -1,1 +1,0 @@
-dists/quicklisp/software/nibbles-20261129-git/nibbles.asd

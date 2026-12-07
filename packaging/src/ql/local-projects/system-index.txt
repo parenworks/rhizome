@@ -1,5 +1,0 @@
-rhizome/rhizome.asd
-rhizome/modules/rhizome-net/rhizome-net.asd
-rhizome/modules/rhizome-display/rhizome-display.asd
-rhizome/examples/modules/rhizome-hello/rhizome-hello.asd
-rhizome/modules/rhizome-scratchpads/rhizome-scratchpads.asd

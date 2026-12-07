@@ -23,3 +23,8 @@ Thumbs.db
 *.log
 *.md
 bin/
+packaging/src/
+packaging/pkg/
+packaging/*.pkg.tar.*
+packaging/rhizome/
+packaging/quicklisp.lisp
