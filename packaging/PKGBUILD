@@ -1,0 +1,114 @@
+# Rhizome - StumpWM-style window manager for the river Wayland compositor
+#
+# Built with makepkg: quicklisp is bootstrapped inside $srcdir (never
+# touching $HOME), every Lisp dependency is compiled into the image, and
+# the package's runtime dependencies are only the C libraries the binary
+# dlopens (freetype, fontconfig) plus river itself.
+#
+# Build:  cd packaging && makepkg -si
+#         (makepkg in the repo root works too: the PKGBUILD cds itself)
+
+pkgname=rhizome
+pkgver=0.5.0
+_pkgver_full=0.5.0-alpha.1
+pkgrel=1
+pkgdesc="StumpWM-style, programmable window manager for the river Wayland compositor (Common Lisp)"
+arch=('x86_64')
+url="https://github.com/parenworks/rhizome"
+license=('AGPL-3.0-only')
+depends=('river' 'freetype2' 'fontconfig')
+makedepends=('sbcl' 'git' 'curl')
+optdepends=(
+  'python3: rhizome-cmd IPC helper'
+  'swayidle: idle locking (config :idle)'
+  'swaylock: lock screen command'
+  'networkmanager: network configurator module (nmcli)'
+  'pipewire: volume module (wpctl)'
+  'wireplumber: volume module (wpctl)'
+  'grim: screenshots (Print)'
+  'slurp: screenshot region selection'
+  'foot: default terminal (MOD+Return)'
+  'brightnessctl: display module brightness'
+  'wlopm: DPMS on idle'
+  'python-pywal: theme-from-wallpaper'
+)
+source=("rhizome::git+file:///home/glenn/SourceCode/rhizome"
+        "quicklisp.lisp::https://beta.quicklisp.org/quicklisp.lisp")
+sha256sums=('SKIP'
+            'SKIP')
+
+# makepkg runs this file from wherever the user invokes it; the sources
+# unpack into src/rhizome, so cd by name (not by $PWD heuristics).
+_cd() { cd "${srcdir}/rhizome"; }
+
+prepare() {
+  _cd
+  # quicklisp bootstrap INSIDE the build tree: makepkg must not touch
+  # $HOME, and the build must not depend on the packager's personal
+  # quicklisp state
+  mkdir -p "${srcdir}/cache"
+  sbcl --non-interactive --no-sysinit --no-userinit \
+       --load "${srcdir}/quicklisp.lisp" \
+       --eval "(quicklisp-quickstart:install :path \"${srcdir}/ql\" :proxy nil)" \
+       --eval '(quit)' >/dev/null 2>&1 || true
+  # the repo IS the system: register it the way a user does
+  mkdir -p "${srcdir}/ql/local-projects" && ln -sfn "$(pwd)" "${srcdir}/ql/local-projects/rhizome"
+}
+
+build() {
+  _cd
+  # FASLs land in the build tree's cache (never the user's)
+  export XDG_CACHE_HOME="${srcdir}/cache"
+  export SBCL_HOME=""
+  sbcl --non-interactive --no-sysinit --no-userinit \
+       --load "${srcdir}/ql/setup.lisp" \
+       --eval '(ql:quickload :rhizome)' \
+       --eval "(setf rhizome::*rhizome-version* \"${_pkgver_full}\")" \
+       --eval '(sb-ext:save-lisp-and-die "bin/rhizome" :executable t :compression t :toplevel (function rhizome:main))'
+  ./bin/rhizome -V
+}
+
+check() {
+  _cd
+  export XDG_CACHE_HOME="${srcdir}/cache"
+  sbcl --non-interactive --no-sysinit --no-userinit \
+       --load "${srcdir}/ql/setup.lisp" \
+       --eval '(ql:quickload :rhizome)' \
+       --eval '(uiop:quit 0)'
+  echo ";;; compile check OK"
+}
+
+package() {
+  _cd
+
+  # the WM binary
+  install -Dm755 bin/rhizome "${pkgdir}/usr/bin/rhizome"
+
+  # session entry points
+  install -Dm755 session/rhizome-session "${pkgdir}/usr/bin/rhizome-session"
+  install -Dm755 session/rhizome-cmd "${pkgdir}/usr/bin/rhizome-cmd"
+
+  # the supervised river init (binary variant: no compile at launch)
+  install -Dm755 session/river-init-packaged "${pkgdir}/usr/lib/rhizome/river-init"
+  install -Dm644 session/default-config.lisp "${pkgdir}/usr/share/rhizome/default-config.lisp"
+
+  # systemd user unit (the graphical-session anchor)
+  install -Dm644 session/rhizome-session.target \
+    "${pkgdir}/usr/lib/systemd/user/rhizome-session.target"
+
+  # display-manager session (Exec points at the packaged entry point)
+  install -Dm644 /dev/stdin \
+    "${pkgdir}/usr/share/wayland-sessions/rhizome.desktop" << DESKTOP
+[Desktop Entry]
+Name=Rhizome (river)
+Comment=StumpWM-style window management on the river Wayland compositor
+Exec=/usr/bin/rhizome-session
+TryExec=/usr/bin/river
+Type=Application
+DesktopNames=river;Rhizome
+DESKTOP
+
+  # portal backend pins
+  install -Dm644 session/river-portals.conf \
+    "${pkgdir}/usr/share/xdg-desktop-portal/rhizome-portals.conf"
+}
