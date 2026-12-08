@@ -185,8 +185,9 @@ stubbed river requests. Run with:
   that clears focus make their output current; a prefix key sequence
   keeps the output current at its prefix key for its own commands
   and leaves no trace once it runs a command, is aborted, times out,
-  or fails to open its capture surface; and the pointer's output
-  counts only before focus first lands.
+  or fails to open its capture surface; the pointer's output counts
+  only before focus first lands; and sloppy focus still moves
+  keyboard focus.
 - `workspace-number-output.lisp` - after focus-next-output moves
   keyboard focus off the first output, a digit in the prefix map,
   MOD with a digit, and a workspace number with no output named all
