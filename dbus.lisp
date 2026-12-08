@@ -715,15 +715,23 @@ DBUS-CONNECTION, or NIL on failure."
               (dbus-connection-unique-name conn))
       conn)))
 
+(defun dbus-enqueue (conn item)
+  "Append ITEM to CONN's incoming queue under its queue lock. The queue
+holds messages oldest first, so a consumer that pops the head handles
+them in arrival order."
+  (bt:with-lock-held ((dbus-connection-queue-lock conn))
+    (setf (dbus-connection-queue conn)
+          (nconc (dbus-connection-queue conn) (list item)))))
+
 (defun dbus-reader-loop (conn)
   "The reader thread. For each message read:
 - complete the pending call a reply or error answers;
 - drop an :UNPARSEABLE message;
-- enqueue anything else for the main-loop drain.
+- enqueue anything else, in arrival order, for the main-loop drain.
 DBUS-READ-MESSAGE returns NIL at end of file, on a read error, and on
 a header it cannot frame. On a NIL read, before returning:
 - mark the connection down;
-- queue :CLOSED;
+- queue :CLOSED after every message read;
 - wake the drain.
 On every exit, a NIL read or a non-local exit, shut the socket down;
 the connection ends at the bus, which releases every name CONN owns.
@@ -734,8 +742,7 @@ The descriptor stays open: this function does not close it."
            (let ((msg (dbus-read-message fd)))
              (when (null msg)
                (setf (dbus-connection-running conn) nil)
-               (bt:with-lock-held ((dbus-connection-queue-lock conn))
-                 (push :closed (dbus-connection-queue conn)))
+               (dbus-enqueue conn :closed)
                (bt:condition-notify (dbus-connection-queue-cond conn))
                (return))
              (cond
@@ -748,8 +755,7 @@ The descriptor stays open: this function does not close it."
                                  (dbus-connection-pending conn))
                         msg)))
                (t
-                (bt:with-lock-held ((dbus-connection-queue-lock conn))
-                  (push msg (dbus-connection-queue conn)))))))
+                (dbus-enqueue conn msg)))))
       ;; SHUT_RDWR; the descriptor stays open
       (cffi:foreign-funcall "shutdown" :int fd :int 2 :int))))
 

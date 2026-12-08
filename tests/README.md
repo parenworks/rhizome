@@ -115,8 +115,9 @@ stubbed river requests. Run with:
   connection's reader thread on a socket pair (a message that does
   not parse, a big-endian message, and one over the length limit are
   dropped and reading goes on; a length past the protocol maximum
-  shuts the connection down), then LIVE integration on a private
-  `dbus-daemon` started for the run:
+  shuts the connection down; messages and :closed queue in arrival
+  order), then LIVE integration on a private `dbus-daemon` started
+  for the run:
   SASL auth, Hello, ListNames, RequestName/GetNameOwner round-trip,
   Properties.Get on the broker, and the reader thread. The live section
   connects only when the bus path is the private daemon's socket and

@@ -489,6 +489,26 @@ missing refusal fails here without reaching any bus."
                    (test-peer-eof-p theirs) t))
           (test-close-connection conn)
           (%sock-close theirs))))
+    ;; several messages in one read, then the peer closing
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (let ((conn (test-fake-connection ours)))
+        (unwind-protect
+             (progn
+               (sock-write-all theirs
+                               (concatenate '(vector (unsigned-byte 8))
+                                            (test-call-bytes 1)
+                                            (test-call-bytes 2)
+                                            (test-call-bytes 3)))
+               (test-await (lambda () (= 3 (length (test-queued conn)))) 2)
+               (ok "messages are queued in arrival order"
+                   (test-queued conn) '(1 2 3))
+               (%sock-close theirs)
+               (setf theirs nil)
+               (test-await (lambda () (member :closed (test-queued conn))) 2)
+               (ok ":CLOSED is queued after the messages read before it"
+                   (test-queued conn) '(1 2 3 :closed)))
+          (test-close-connection conn)
+          (when theirs (%sock-close theirs)))))
     ;; longer than *DBUS-MAX-MESSAGE-BYTES*, within the protocol maximum
     (multiple-value-bind (ours theirs) (test-socketpair)
       (let ((conn (test-fake-connection ours))
