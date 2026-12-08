@@ -252,6 +252,8 @@ stubbed river requests. Run with:
   of cold-starting a fresh one: pgrep parsing, adoption in start-bar
   (extras reaped, nothing launched), adopted liveness in bar-alive-p,
   and the handover flag. All subprocess calls stubbed.
+- `bt-module.lisp` - the bluetooth module: parse, placeholder-name
+  filtering, the menu's noise gate (a MODULE, like network-menu).
 - `network-menu.lisp` - the network configurator (a MODULE: the
   suite loads rhizome-net from the repo's modules/ directory the
   way a user loads it): nmcli terse-line

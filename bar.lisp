@@ -312,12 +312,14 @@ other displays show it dim."
                                (read-line s nil nil))))
                   (cond
                     ((and line (search "MUTED" line))
-                     (list (list "MUTED" nil :icon :volume :muted t)))
+                     (list (list "MUTED" nil :icon :volume :muted t
+                                 :on-click "pavucontrol")))
                     ((and line (search "Volume:" line))
                      (let* ((num (string-trim " " (subseq line (1+ (search ":" line)))))
                             (vol (read-from-string num)))
                        (list (list (format nil "~A%" (round (* 100 vol)))
-                                   nil :icon :volume :muted nil))))
+                                   nil :icon :volume :muted nil
+                                   :on-click "pavucontrol"))))
                     (t ""))))))
 
 (defun bar-module-display ()
@@ -335,7 +337,31 @@ other displays show it dim."
                                     (when (and pc pe (> pe pc))
                                       (subseq out (1+ pc) pe))))))
                       (when pct
-                        (list (list pct nil :icon :display))))
+                        (list (list pct nil :icon :display
+                                    :on-click "rhizome-cmd display-menu"))))
+                  (error () nil)))))
+
+(defun bar-module-bluetooth ()
+  "The bluetooth rune — visible whenever the adapter is POWERED
+(even with nothing connected, so the first pairing is clickable),
+with the connected count when more than one. Opens the bluetooth
+menu on click. NIL (module hidden) when the adapter is off or
+absent."
+  (bar-cached :bluetooth
+              (config-getf '(:modules :bluetooth) :interval :default 10)
+              (lambda ()
+                (handler-case
+                    (let ((show (uiop:run-program
+                                  '("bluetoothctl" "show")
+                                  :output :string :ignore-error-status t)))
+                      (when (search "Powered: yes" show)
+                        (let* ((out (uiop:run-program
+                                      '("bluetoothctl" "devices" "Connected")
+                                      :output :string :ignore-error-status t))
+                               (count (count #\Newline out)))
+                          (list (list (if (< count 2) "" (format nil "~D" count))
+                                      nil :icon :bluetooth
+                                      :on-click "rhizome-cmd bluetooth-menu")))))
                   (error () nil)))))
 
 (defun bar-module-network ()
@@ -355,9 +381,11 @@ other displays show it dim."
                                (type (if colon (subseq line (1+ colon)) "")))
                           (cond
                             ((search "wireless" type)
-                             (list (list name nil :icon :wifi)))
+                             (list (list name nil :icon :wifi
+                                         :on-click "rhizome-cmd network-menu")))
                             ((search "ethernet" type)
-                             (list (list "ETH" nil :icon :ethernet)))
+                             (list (list "ETH" nil :icon :ethernet
+                                         :on-click "rhizome-cmd network-menu")))
                             (t name))))))))))
 
 ;;; --- System modules (hostname, memory, CPU) ---
@@ -553,7 +581,8 @@ strftime subset: %H %M %S %d %m %y %Y %a %A %b %B."
     (:battery . bar-module-battery)
     (:volume . bar-module-volume)
     (:network . bar-module-network)
-    (:display . bar-module-display))
+    (:display . bar-module-display)
+    (:bluetooth . bar-module-bluetooth))
   "Maps configured module names to their rendering functions.")
 
 (defparameter *bar-module-gap* 16
@@ -575,9 +604,13 @@ empty text renders nothing."
             (typecase out
               (string (when (plusp (length out))
                         (list (cons out nil))))
+              ;; drop EMPTY parts — but an icons-only part (no text,
+              ;; an :icon flag) is legitimate: the bluetooth rune with
+              ;; nothing connected carries no count
               (list (remove-if (lambda (part)
-                                 (or (null (first part))
-                                     (zerop (length (first part)))))
+                                 (and (or (null (first part))
+                                          (zerop (length (first part))))
+                                      (null (getf (bar-part-flags part) :icon))))
                                out))
               (t nil)))
         (error () nil)))))
@@ -951,6 +984,17 @@ bolt when CHARGING."
   (loop for dx from 4 to 9
         do (bar-set-pixel ptr width height (+ x dx) (+ y 9) r g b)))
 
+(defun bar-draw-bluetooth-icon (ptr width height x y r g b)
+  "The bluetooth rune: a spine with two chevrons meeting at the
+right — the angular B, recognizable at 10px."
+  (loop for dy from 1 to 8
+        do (bar-set-pixel ptr width height (+ x 4) (+ y dy) r g b))
+  (loop for i from 0 to 3
+        do (bar-set-pixel ptr width height (+ x 5 i) (+ y 2 i) r g b)
+           (bar-set-pixel ptr width height (+ x 5 i) (+ y 5 i) r g b))
+  (bar-set-pixel ptr width height (+ x 4) (+ y 1) r g b)
+  (bar-set-pixel ptr width height (+ x 4) (+ y 9) r g b))
+
 (defun bar-draw-status-icon (ptr width height x y kind flags r g b)
   "Dispatch a status icon; vertically centered in the row."
   (let* ((row-h (font-line-height))
@@ -964,7 +1008,8 @@ bolt when CHARGING."
                  ptr width height x iy (getf flags :muted) r g b))
       (:wifi (bar-draw-wifi-icon ptr width height x iy r g b))
       (:display (bar-draw-display-icon ptr width height x iy r g b))
-      (:ethernet (bar-draw-ethernet-icon ptr width height x iy r g b)))))
+      (:ethernet (bar-draw-ethernet-icon ptr width height x iy r g b))
+      (:bluetooth (bar-draw-bluetooth-icon ptr width height x iy r g b)))))
 
 (defun bar-draw-module (ptr width height x y parts base-r base-g base-b module)
   "Draw one module's PARTS starting at X, using the base color for
@@ -1350,7 +1395,9 @@ hitboxes and pointer position."
 (defun bar-run-command (command)
   "Run a shell COMMAND asynchronously."
   (handler-case
-      (launch-user-program (list "bash" "-c" command))
+      (progn
+        (format t "~&; Rhizome: bar: running command: ~A~%" command)
+        (launch-user-program (list "bash" "-c" command)))
     (error (e)
       (format t "~&; Rhizome: bar: command failed: ~A~%" e))))
 
@@ -1365,18 +1412,23 @@ entries carry their actions inline."
 
 (defun bar-handle-click (x)
   "Handle a left click at X: run the module's :on-click command."
-  (let* ((hit (find-if (lambda (hb)
+  ;; the STORED per-output hitboxes (the pointer's output), never
+  ;; the dynamic *bar-hitboxes* — that binding exists only inside
+  ;; a render and is empty at click time, so every left click
+  ;; missed (the right-click path already did this correctly)
+  (let* ((boxes (bar-pointer-hitboxes))
+         (hit (find-if (lambda (hb)
                          (and (<= (second hb) x)
                               (< x (third hb))))
 
-                       *bar-hitboxes*))
+                       boxes))
          (module (first hit))
          (cell (find-if (lambda (hb)
                           (and (consp (first hb))
                                (eq (first (first hb)) :workspace-cell)
                                (<= (second hb) x)
                                (< x (third hb))))
-                        *bar-hitboxes*)))
+                        boxes)))
     (when (or module cell)
       (cond
         ;; Workspace cell: switch to it on this bar's screen via IPC
@@ -1460,7 +1512,8 @@ here, the prompt surfaces live there)."
          (destructuring-bind (serial time button state) args
            (declare (ignore serial time))
            ;; 272 = BTN_LEFT, 273 = BTN_RIGHT
-           (when (eq state :pressed)
+           ;; TEMPORARY click diagnosis: log every press
+          (when (eq state :pressed)
              (let ((x *bar-pointer-x*))
                (when x
                  (cond
