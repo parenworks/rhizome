@@ -4,19 +4,38 @@
 ;;; New windows open there, output-relative commands act on it, and
 ;;; commands move focus or the focused window between outputs.
 ;;;
-;;; The current output is, in order:
+;;; The current output is the first of these that applies. Items 1
+;;; and 2 follow keyboard focus; items 3 to 5 are fallbacks:
 ;;;   1. the output of the focused window;
-;;;   2. the output last selected by focus-output or
-;;;      move-window-to-output (an empty output clears keyboard focus,
-;;;      so 1 does not shadow it);
-;;;   3. the output under the seat's pointer;
-;;;   4. the first output.
+;;;   2. the output keyboard focus last moved to (*selected-output*),
+;;;      recorded by:
+;;;        - focus-output and move-window-to-output;
+;;;        - focusing a window or a frame, an empty one included;
+;;;        - a workspace switch that clears focus;
+;;;   3. while a prefix key sequence runs, the output that was current
+;;;      when its prefix key was pressed (*key-sequence-output*), so
+;;;      the pointer crossing to another output mid-sequence changes
+;;;      nothing; the sequence ending clears it;
+;;;   4. the output under the seat's pointer, before focus first
+;;;      lands or when *selected-output* names a removed output;
+;;;   5. the first output.
 
 (in-package #:rhizome)
 
 (defvar *selected-output* nil
-  "Output most recently selected by focus-output or
-move-window-to-output, or NIL.")
+  "Output holding keyboard focus, or NIL before focus first lands. The
+file header lists what records it.")
+
+(defvar *key-sequence-output* nil
+  "Output that was current when the prefix key opened the running key
+sequence, or NIL outside a sequence. Set and cleared by prefix.lisp.")
+
+(defun note-keyboard-output (output)
+  "Record OUTPUT as the output holding keyboard focus. NIL is ignored.
+Returns OUTPUT."
+  (when output
+    (setf *selected-output* output))
+  output)
 
 (defun live-output-p (output)
   "True when OUTPUT is a registered output."
@@ -48,6 +67,7 @@ See the file header for the order of precedence."
                  (live-output-p (window-output focused))
                  (window-output focused))
             (and (live-output-p *selected-output*) *selected-output*)
+            (and (live-output-p *key-sequence-output*) *key-sequence-output*)
             (pointer-output)
             (first outputs))))))
 
@@ -181,9 +201,10 @@ Returns that output, or NIL when the pointer is on none."
 (defun pointer-motion-output-focus (seat)
   "Handle SEAT's pointer moving to its recorded position. A crossing
 onto another output stays pending until it acts or is dropped. Under
-:NIRI it acts once, when the pointer first rests on empty desktop on
-that output: it focuses the output without warping the pointer. It
-is dropped with no effect in any of these cases:
+:NIRI it acts once, at the first motion that finds the pointer on
+empty desktop on that output with no prefix key sequence running: it
+focuses the output without warping the pointer. It is dropped with no
+effect in any of these cases:
   - the output is already current;
   - the output's mode is :STUMPWM;
   - keyboard focus or the current output changed after the crossing.
@@ -202,6 +223,9 @@ keyboard."
                    (not (eq (output-focus-mode entered) :niri))
                    (eq entered (current-output)))
                (setf (gethash seat *pointer-entered-output*) nil))
+              (*key-sequence-output*
+               ;; The running key sequence keeps its output
+               nil)
               ((window-at-pointer seat)
                ;; Over a window: wait for empty desktop on this output
                nil)

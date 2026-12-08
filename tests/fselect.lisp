@@ -9,6 +9,13 @@
 
 (in-package #:rhizome)
 
+;; The tests stub all-seats with :seat, which is no seat object; give
+;; current-output a focused window and a pointer output it can read
+(setf (symbol-function 'focused-window)
+      (lambda () (find-if #'window-focused-p (all-windows)))
+      (symbol-function 'pointer-output)
+      (lambda () nil))
+
 (configure '(:bar (:enabled nil)))
 
 (let ((pass 0) (fail 0) (calls '()) (focused '()) (shown '()) (hidden 0)

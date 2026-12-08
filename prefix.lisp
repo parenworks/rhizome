@@ -157,7 +157,8 @@ keys to the WM's wl_keyboard, and set *prefix-mode-active*."
                        state layer-surface serial width height)))
                   (:closed
                    (bar-destroy-shm state)
-                   (setf *prefix-mode-active* nil)
+                   (setf *prefix-mode-active* nil
+                         *key-sequence-output* nil)
                    (reassert-seat-focus))))
               (wl:wl-proxy-hooks layer-surface))
         ;; Anchor top-left, 1x1, no exclusive zone: invisible
@@ -215,7 +216,13 @@ created."
           *prefix-keys* nil
           *prefix-seat* seat
           *prefix-expiry* (+ (get-universal-time) 5))
-    (open-prefix-capture-surface)
+    ;; Commands in the key sequence act on this output, wherever the
+    ;; pointer moves while the sequence runs
+    (setf *key-sequence-output* (current-output))
+    (unwind-protect (open-prefix-capture-surface)
+      ;; No capture surface: no sequence follows
+      (unless *prefix-mode-active*
+        (setf *key-sequence-output* nil)))
     (when *prefix-mode-active*
       ;; which-key: show the available follow-up keys
       (show-message (which-key-text *prefix-label* map)
@@ -223,7 +230,8 @@ created."
 
 (defun exit-prefix-mode ()
   "End the prefix chain and destroy the capture surface. Clears all
-prefix modes (command mode, iresize, expose, fselect)."
+prefix modes (command mode, iresize, expose, fselect) and the key
+sequence's output."
   (expose-restore-if-active)
   (when *fselect-active*
     ;; The next render sequence removes the frame labels, and the
@@ -238,7 +246,8 @@ prefix modes (command mode, iresize, expose, fselect)."
         *prefix-expiry* 0
         *prefix-command-mode* nil
         *iresize-active* nil
-        *expose-active* nil)
+        *expose-active* nil
+        *key-sequence-output* nil)
   (message-hide)
   (let ((state *prefix-state*))
     (when state
@@ -350,8 +359,14 @@ within a key sequence. Returns T."
                          (show-message (which-key-text (prefix-title nil) root)
                                        60)))
                       (t
-                       (exit-prefix-mode)
-                       (call-binding entry event)))))
+                       ;; The command still acts on the sequence's
+                       ;; output; a sequence it opens keeps its own
+                       (let ((output *key-sequence-output*))
+                         (exit-prefix-mode)
+                         (setf *key-sequence-output* output)
+                         (unwind-protect (call-binding entry event)
+                           (unless *prefix-mode-active*
+                             (setf *key-sequence-output* nil))))))))
              ;; Unmapped key: abort with feedback
              (t
               (message "~A is unbound" (prefix-title typed))
