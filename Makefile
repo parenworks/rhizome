@@ -76,21 +76,30 @@ build:
 # Each suite prints an "=== N passed, M failed ===" summary and
 # exits non-zero on failure. A crashed suite prints no summary,
 # which is itself the failure signal. Every suite runs; the target
-# fails at the end if any suite failed or crashed. Run a subset with:
+# fails at the end if any suite failed or crashed. A "SKIP:" line a
+# suite prints is repeated under its summary, and a run with any skip
+# ends "GREEN WITH SKIPS" instead of "ALL SUITES GREEN". Run a subset
+# with:
 #   make test SUITES="surface decorations"
 test:
 	@echo ";;; Running $(words $(SUITES)) test suites: $(SUITES)"
-	@failed=""; \
+	@failed=""; skipped=""; \
 	for suite in $(SUITES); do \
-	  out=$$($(SBCL) --non-interactive --load tests/$$suite.lisp 2>&1 \
+	  log=$$($(SBCL) --non-interactive --load tests/$$suite.lisp 2>&1); \
+	  out=$$(printf '%s\n' "$$log" \
 	         | grep -o '[0-9]* passed, [0-9]* failed' | tail -1); \
 	  if [ -z "$$out" ]; then \
-	    echo ";;; $$suite CRASHED; re-running to show the tail:"; \
-	    $(SBCL) --non-interactive --load tests/$$suite.lisp 2>&1 | tail -15; \
+	    echo ";;; $$suite CRASHED; the tail of its output:"; \
+	    printf '%s\n' "$$log" | tail -15; \
 	    failed="$$failed $$suite"; \
 	    continue; \
 	  fi; \
 	  printf ';;; %-22s %s\n' "$$suite" "$$out"; \
+	  skips=$$(printf '%s\n' "$$log" | grep '^SKIP:'); \
+	  if [ -n "$$skips" ]; then \
+	    printf '%s\n' "$$skips" | sed 's/^/;;;   /'; \
+	    skipped="$$skipped $$suite"; \
+	  fi; \
 	  case "$$out" in \
 	    *", 0 failed") ;; \
 	    *) failed="$$failed $$suite" ;; \
@@ -98,6 +107,9 @@ test:
 	done; \
 	if [ -n "$$failed" ]; then \
 	  echo ";;; SUITES FAILED:$$failed"; exit 1; \
+	fi; \
+	if [ -n "$$skipped" ]; then \
+	  echo ";;; GREEN WITH SKIPS:$$skipped"; exit 0; \
 	fi; \
 	echo ";;; ALL SUITES GREEN"
 
