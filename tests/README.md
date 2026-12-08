@@ -109,11 +109,16 @@ stubbed river requests. Run with:
   column geometry, viewport clamping, focus-follows-visibility,
   close-pruning with focus recovery, arrivals next to focus, floats
   leaving the ribbon, toggling, and pipeline dispatch routing.
-- `dbus.lisp` — the pure-CL DBus wire layer: marshalling roundtrips
-  for every wire type (including the header a(yv) array), then LIVE
-  integration against the real session bus: SASL auth, Hello,
-  ListNames, RequestName/GetNameOwner round-trip, Properties.Get on
-  the broker, and the reader thread.
+- `dbus.lisp` - the pure-CL DBus wire layer: the bus path taken from
+  `DBUS_SESSION_BUS_ADDRESS`, marshalling roundtrips for every wire
+  type (including the header a(yv) array), recorded Notify calls, then
+  LIVE integration on a private `dbus-daemon` started for the run:
+  SASL auth, Hello, ListNames, RequestName/GetNameOwner round-trip,
+  Properties.Get on the broker, and the reader thread. The live section
+  connects only when the bus path is the private daemon's socket and
+  otherwise fails without connecting; a control check sets the usual
+  session bus address and confirms that refusal. The live section is
+  skipped when `dbus-daemon` is not installed or does not start.
 - `expose.lisp` — the C-t Return window overview: grid geometry
   (aspect-fit, bar offset), layout round-trip (floats, frame
   membership, per-frame order, focus), digit/arrow/Return/click

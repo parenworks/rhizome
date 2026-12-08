@@ -1,7 +1,10 @@
-;;; Tests for the pure-CL DBus wire layer: marshalling roundtrips
-;;; plus LIVE integration against the real session bus (auth, Hello,
-;;; RequestName, GetNameOwner, Properties.Get). The live section
-;;; guards on the bus socket existing.
+;;; Tests for the pure-CL DBus wire layer: the session bus path,
+;;; marshalling roundtrips, recorded Notify calls, and LIVE
+;;; integration (auth, Hello, RequestName, GetNameOwner,
+;;; Properties.Get) against a private dbus-daemon started for the run.
+;;; The live section never connects to the session bus: it refuses
+;;; unless the bus path names the private daemon's socket, and it is
+;;; skipped when dbus-daemon is missing or does not start.
 
 (ql:quickload :rhizome :silent t)
 
@@ -57,6 +60,171 @@ previous value is restored on exit."
       (put address)
       (unwind-protect (funcall thunk)
         (put old)))))
+
+(defun dbus-test-daemon-program ()
+  "Absolute path of the dbus-daemon executable, or NIL when none is
+installed."
+  (let ((found (handler-case
+                   (string-trim '(#\Newline)
+                                (uiop:run-program
+                                 '("sh" "-c" "command -v dbus-daemon")
+                                 :output :string :ignore-error-status t))
+                 (error () nil))))
+    (and found (plusp (length found)) found)))
+
+(defun dbus-test-private-bus-config (socket)
+  "Text of a session bus configuration that listens on SOCKET only and
+has no activatable services."
+  (format nil "<!DOCTYPE busconfig PUBLIC \"-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN\"
+ \"http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd\">
+<busconfig><type>session</type><listen>unix:path=~A</listen>
+<auth>EXTERNAL</auth><policy context=\"default\">
+<allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/>
+<allow own=\"*\"/></policy></busconfig>~%"
+          socket))
+
+(defun call-with-private-bus (function)
+  "Start a dbus-daemon listening only on a socket in a fresh temporary
+directory and call FUNCTION with the socket path and the bus address.
+Return FUNCTION's value, or :SKIPPED when dbus-daemon is not installed
+or its socket does not appear. On exit the daemon is killed and the
+directory removed."
+  (let ((program (dbus-test-daemon-program))
+        (dir nil)
+        (process nil))
+    (unless program
+      (format t "~&SKIP: dbus-daemon not installed; live broker assertions skipped~%")
+      (return-from call-with-private-bus :skipped))
+    (unwind-protect
+         (let* ((root (setf dir
+                            (sb-posix:mkdtemp
+                             (namestring
+                              (merge-pathnames "rhizome-dbus-test-XXXXXX"
+                                               (uiop:temporary-directory))))))
+                (socket (format nil "~A/bus" root))
+                (config (format nil "~A/bus.conf" root)))
+           (with-open-file (s config :direction :output)
+             (write-string (dbus-test-private-bus-config socket) s))
+           (setf process
+                 (uiop:launch-program
+                  (list program (format nil "--config-file=~A" config)
+                        "--nofork")
+                  :output nil :error-output nil))
+           (loop repeat 100
+                 until (or (probe-file socket)
+                           (not (uiop:process-alive-p process)))
+                 do (sleep 0.05))
+           (if (probe-file socket)
+               (funcall function socket (format nil "unix:path=~A" socket))
+               (progn
+                 (format t "~&SKIP: dbus-daemon did not start; live broker assertions skipped~%")
+                 :skipped)))
+      (when process
+        (handler-case (uiop:terminate-process process)
+          (error () nil))
+        (uiop:wait-process process))
+      (when dir
+        (uiop:delete-directory-tree (uiop:ensure-directory-pathname dir)
+                                    :validate t
+                                    :if-does-not-exist :ignore)))))
+
+(defun dbus-live-checks (ok private-socket)
+  "Run the live broker checks over a connection to PRIVATE-SOCKET,
+reporting each through OK, called as (OK name actual expected).
+Return :RAN. When DBUS-BUS-PATH is not PRIVATE-SOCKET, report one
+failed check and return :REFUSED without connecting: this guard keeps
+the checks off any bus but the private daemon's."
+  (let ((path (dbus-bus-path)))
+    (unless (and (stringp private-socket) (string= path private-socket))
+      (funcall ok "the session bus path is the private daemon's socket; refusing to connect"
+               path private-socket)
+      (return-from dbus-live-checks :refused))
+    (format t "~&LIVE: connecting to the private dbus-daemon at ~A~%" path)
+    (let ((conn (dbus-connect :path path)))
+      (unwind-protect
+           (progn
+             (funcall ok "connects to the private bus" (and conn t) t)
+             (when conn
+               (funcall ok "Hello returned a unique name"
+                        (and (search ":1." (dbus-connection-unique-name conn)
+                                     :test #'string=)
+                             t)
+                        t)
+               (let ((names (dbus-list-names conn)))
+                 (funcall ok "ListNames sees the broker's own name"
+                          (and (member "org.freedesktop.DBus" names
+                                       :test #'string=)
+                               t)
+                          t))
+               (funcall ok "RequestName succeeds (1 = primary owner)"
+                        (dbus-request-name conn "org.rhizome.Test") 1)
+               (multiple-value-bind (reply body)
+                   (dbus-call conn "org.freedesktop.DBus" "/org/freedesktop/DBus"
+                              "org.freedesktop.DBus" "GetNameOwner"
+                              :signature "s"
+                              :values (list "org.rhizome.Test"))
+                 (funcall ok "GetNameOwner returns our unique name"
+                          (and reply (first body)
+                               (string= (first body)
+                                        (dbus-connection-unique-name conn)))
+                          t))
+               (multiple-value-bind (reply body)
+                   (dbus-call conn "org.freedesktop.DBus" "/org/freedesktop/DBus"
+                              "org.freedesktop.DBus.Properties" "Get"
+                              :signature "ss"
+                              :values (list "org.freedesktop.DBus" "Features"))
+                 (funcall ok "Properties.Get returns a variant (broker's Features)"
+                          (and reply (consp (first body))
+                               (string= (car (first body)) "as"))
+                          t))
+               (funcall ok "reader thread running"
+                        (and (bt:thread-alive-p (dbus-connection-thread conn)) t)
+                        t)))
+        ;; SHUT_RDWR: the reader's blocked read returns end of file
+        (when conn
+          (cffi:foreign-funcall "shutdown" :int (dbus-connection-fd conn)
+                                           :int 2 :int)
+          (bt:join-thread (dbus-connection-thread conn))
+          (%sock-close (dbus-connection-fd conn)))))
+    :ran))
+
+(defun dbus-refusal-control (ok)
+  "Check through OK that DBUS-LIVE-CHECKS refuses when
+DBUS_SESSION_BUS_ADDRESS names the usual session bus and no private
+daemon runs. For the duration, DBUS-CONNECT and %SOCK-CONNECT are
+replaced by functions that record the call and signal an error, so a
+missing refusal fails here without reaching any bus."
+  (let ((calls '())
+        (inner '())
+        (result nil)
+        (saved (list (cons 'dbus-connect (fdefinition 'dbus-connect))
+                     (cons '%sock-connect (fdefinition '%sock-connect)))))
+    (flet ((recorder (name)
+             (lambda (&rest args)
+               (push (cons name args) calls)
+               (error "~A called in the refusal control" name))))
+      (unwind-protect
+           (progn
+             (setf (fdefinition 'dbus-connect) (recorder 'dbus-connect)
+                   (fdefinition '%sock-connect) (recorder '%sock-connect))
+             (setf result
+                   (handler-case
+                       (call-with-session-bus-address
+                        (format nil "unix:path=/run/user/~D/bus" (%sock-getuid))
+                        (lambda ()
+                          (dbus-live-checks
+                           (lambda (name actual expected)
+                             (push (list name (equal actual expected)) inner))
+                           "/nonexistent/rhizome-dbus-control/bus")))
+                     (error (e) (list :error (princ-to-string e))))))
+        (loop for (name . function) in saved
+              do (setf (fdefinition name) function))))
+    (funcall ok "with the session bus address set and no private daemon, the live section refuses"
+             result :refused)
+    (funcall ok "the refusal reports one failed check"
+             (mapcar #'second inner) '(nil))
+    (funcall ok "the refusal makes no connection attempt"
+             (reverse calls) nil)))
 
 (let ((pass 0) (fail 0))
   (flet ((ok (name actual expected)
@@ -184,48 +352,13 @@ previous value is restored on exit."
                    (ok (format nil "~A: expire timeout" label)
                        (eighth body) expire)))))
 
-    ;; --- the live broker ---
-    (let ((conn (when (probe-file (dbus-bus-path)) (dbus-connect))))
-      (if (probe-file (dbus-bus-path))
-          (ok "connects to the real session bus" (and conn t) t)
-          (format t "~&SKIP: no D-Bus session bus at ~A; live broker assertions skipped~%"
-                  (dbus-bus-path)))
-      (when conn
-        (ok "Hello returned a unique name"
-            (and (search ":1." (dbus-connection-unique-name conn)
-                         :test #'string=)
-                 t)
-            t)
-        (let ((names (dbus-list-names conn)))
-          (ok "ListNames sees the broker's own name"
-              (and (member "org.freedesktop.DBus" names :test #'string=) t)
-              t))
-        (let ((result (dbus-request-name conn "org.rhizome.Test")))
-          (ok "RequestName succeeds (1 = primary owner)" result 1))
-        (multiple-value-bind (reply body)
-            (dbus-call conn "org.freedesktop.DBus" "/org/freedesktop/DBus"
-                       "org.freedesktop.DBus" "GetNameOwner"
-                       :signature "s"
-                       :values (list "org.rhizome.Test"))
-          (ok "GetNameOwner returns our unique name"
-              (and reply (first body)
-                   (string= (first body)
-                            (dbus-connection-unique-name conn)))
-              t))
-        (multiple-value-bind (reply body)
-            (dbus-call conn "org.freedesktop.DBus" "/org/freedesktop/DBus"
-                       "org.freedesktop.DBus.Properties" "Get"
-                       :signature "ss"
-                       :values (list "org.freedesktop.DBus" "Features"))
-          (ok "Properties.Get returns a variant (broker's Features)"
-              (and reply (consp (first body))
-                   (string= (car (first body)) "as"))
-              t))
-        (dbus-request-name conn "org.rhizome.Test" 0))
-      (when conn
-        (ok "reader thread running"
-            (and (bt:thread-alive-p (dbus-connection-thread conn)) t)
-            t))))
+    ;; --- the live broker, on a private daemon only ---
+    (dbus-refusal-control #'ok)
+    (call-with-private-bus
+     (lambda (socket address)
+       (call-with-session-bus-address
+        address
+        (lambda () (dbus-live-checks #'ok socket))))))
 
   (format t "~&=== ~A passed, ~A failed ===~%" pass fail)
   (unless (zerop fail) (uiop:quit 1)))
