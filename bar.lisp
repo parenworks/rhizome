@@ -63,13 +63,12 @@ one surface (and one shm buffer) per output.")
   "The per-output bar state whose surface holds the pointer, or NIL.")
 
 (defun bar-pointer-hitboxes ()
-  "The hitboxes of the bar the pointer is over — its own ostate's,
-or any bar's when the surface is unknown (the render loop collects
-hitboxes into each ostate; the old global stopped being populated
-by the per-output rework, which killed clicks and hover)."
-  (or (and *bar-pointer-ostate* (gethash :hitboxes *bar-pointer-ostate*))
-      (loop for o being the hash-values of *bar-output-states*
-              thereis (gethash :hitboxes o))
+  "The hitboxes of the bar the pointer is over: its own ostate's, NIL
+included, so a bar not yet rendered takes no click. With no bar under
+the pointer, *bar-hitboxes*, which the render loop binds per bar and
+leaves NIL outside it; never another bar's."
+  (if *bar-pointer-ostate*
+      (gethash :hitboxes *bar-pointer-ostate*)
       *bar-hitboxes*))
 
 (defparameter *bar-pointer-x* nil
