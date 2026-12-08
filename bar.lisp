@@ -203,26 +203,6 @@ use it."
 
 (defun bar-own-screen (snapshot)
   "The SNAPSHOT :screens entry for the output this bar is on, matched
-by wl_output global name; else the first entry; else one built from
-the snapshot's top-level fields (a WM without :screens)."
-  (let ((screens (getf snapshot :screens))
-        (mine (and *bar-state*
-                   (gethash :output-global-name *bar-state*))))
-    (or (and mine
-             (find mine screens
-                   :key (lambda (screen) (getf screen :wl-name))
-                   :test #'eql))
-        (first screens)
-        (let ((count (getf snapshot :workspace-count 9)))
-          (list :index-base 1
-                :workspace (getf snapshot :workspace 1)
-                :count count
-                :labels (loop for i from 1 to count
-                              collect (princ-to-string i))
-                :occupied (getf snapshot :occupied))))))
-
-(defun bar-own-screen (snapshot)
-  "The SNAPSHOT :screens entry for the output this bar is on, matched
 by wl_output global name (our per-output bars carry it as
 *bar-render-registry-name*); else the first entry; else one built
 from the snapshot's top-level fields (a WM without :screens)."
