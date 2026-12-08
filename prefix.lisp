@@ -823,6 +823,8 @@ by setup-default-prefix-bindings, which directs the writes to
     ;; w — describe the focused window
     (define-keymap-key help-map 119 (lambda () (describe-focused-window)))
     (define-prefix-key 104 help-map "help (then b c f v k w)"))  ; h
+  ;; C-t ?: list the bindings, as C-t h b does
+  (define-prefix-key 63 (lambda () (describe-prefix-bindings)) "list bindings")
   ;; C-t # — mark the focused window for mark commands
   (define-prefix-key 35 (lambda () (toggle-mark-focused))
                          "mark/unmark window")                    ; #

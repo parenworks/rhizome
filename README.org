@@ -637,6 +637,7 @@ Default chains (the StumpWM classics, mapped to rhizome features):
 | C-t , / . | Focus ribbon column left / right (viewport follows) |
 | MOD+, / . | Scroll the ribbon viewport (half a screen) |
 | C-t F11 | Toggle fullscreen      |
+| C-t ?   | List the bindings (as C-t h b) |
 | C-t h … | Help: b bindings, c command, f function, v variable, k key, w window |
 | C-t q   | Quit (press twice to confirm) |
 
@@ -1671,7 +1672,7 @@ manual, 180 commands). Where rhizome stands:
       keymap onto prefix chains — enabled modes are consulted before
       the prefix map, newest first. StumpWM's global key-stealing
       variants can't exist on Wayland (no key injection), so modes
-      scope to C-t, where C-t h b lists them. IPC: enable-minor-mode
+      scope to C-t, where C-t ? and C-t h b list them. IPC: enable-minor-mode
       / disable-minor-mode <name>
 - [X] Multiple workspace types: workspaces are no longer uniform.
       Each has its own TYPE — :tile frame trees (the default),
