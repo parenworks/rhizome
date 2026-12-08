@@ -7,6 +7,10 @@
 
 (in-package #:rhizome)
 
+;; Floats go to the top of river's render list: a no-op here
+(setf (symbol-function 'place-node-top)
+      (lambda (node) (declare (ignore node)) nil))
+
 ;; Never start the bar from a test run; titlebars off isolates centring
 ;; from the strip clamp (tests/titlebars.lisp covers that)
 (configure '(:bar (:enabled nil) :theme (:titlebar nil)))

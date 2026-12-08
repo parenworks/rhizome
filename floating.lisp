@@ -532,7 +532,9 @@ workspace: place new floats whose size is known (float-place-pending),
 position each at its float coordinates, border it, show it
 if hidden, and stack the floats above the tiling (focused float on
 top). Returns the floats actually rendered, so the render pass can
-exclude them from its hide logic."
+exclude them from its hide logic. TILED-WINS, the tiles rendered on
+OUTPUT, is unused: floats go above every node."
+  (declare (ignore tiled-wins))
   ;; First placements may move a float to another output or workspace:
   ;; settle them before choosing what this output renders
   (float-place-pending)
@@ -547,8 +549,12 @@ exclude them from its hide logic."
     ;; Focused float renders last: it lands on top of the stack.
     (when focused
       (setf floats (append (remove focused floats) (list focused))))
-    (let ((below (let ((top (first (last tiled-wins))))
-                   (and top (window-node top)))))
+    ;; The first float goes to the top of the render list; each later
+    ;; one directly above the one before. The tiles carry no stacking
+    ;; order of their own, so the last tile rendered is not
+    ;; necessarily the topmost one. fselect's frame labels restack on
+    ;; top in a later pass; the frame outline places itself at the bottom.
+    (let ((below nil))
       (dolist (win floats)
         (float-clamp-position win)
         (make-window-node win)
@@ -564,10 +570,10 @@ exclude them from its hide logic."
         ;; state change and starts a new manage/render sequence.
         (when (window-hidden-p win)
           (show-window win))
-        ;; Stack above the previous node (or the top tiled node)
         (when (window-node win)
-          (when below
-            (place-node-above (window-node win) below))
+          (if below
+              (place-node-above (window-node win) below)
+              (place-node-top (window-node win)))
           (setf below (window-node win)))))
     floats))
 
@@ -635,6 +641,15 @@ Cumulative deltas make this idempotent: origin + total motion."
         (setf (seat-op-pending seat) nil)
         (let ((win (getf pending :win)))
           (when (and win (gethash (window-proxy win) *windows*))
+            ;; A glide in flight lands where the glide has reached at
+            ;; this manage pass: the op starts from there, and no
+            ;; interpolation moves the window against the drag
+            (when (animation-active-p win)
+              (multiple-value-bind (x y)
+                  (animation-land win (window-float-x win)
+                                  (window-float-y win))
+                (setf (window-float-x win) x
+                      (window-float-y win) y)))
             (setf (seat-op-state seat)
                   (list :win win
                         :type (getf pending :type)

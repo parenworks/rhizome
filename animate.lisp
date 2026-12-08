@@ -27,6 +27,11 @@
 (defparameter *animation-started-count* 0
   "Animations started (test introspection).")
 
+(defvar *animation-clock* #'get-internal-real-time
+  "Function of no arguments returning the current time in internal time
+units. Supplies glide start times and interpolation. Tests bind it to
+freeze or step time.")
+
 (defun animations-enabled-p ()
   (config-getf '(:animations) :enabled :default t))
 
@@ -84,7 +89,7 @@ the duration is zero — instant placement."
                 :from-y (or from-y (window-y win))
                 :dx dx
                 :dy dy
-                :start (get-internal-real-time)
+                :start (funcall *animation-clock*)
                 :duration (* duration
                              (/ internal-time-units-per-second 1000))
                 :ease easing))))
@@ -97,7 +102,7 @@ missed frame never freezes a window mid-air."
   (let ((anim (gethash win *animations*)))
     (if (null anim)
         (values x y)
-        (let* ((elapsed (- (get-internal-real-time)
+        (let* ((elapsed (- (funcall *animation-clock*)
                             (getf anim :start)))
                (raw (/ elapsed (getf anim :duration))))
           (if (>= raw 1)
@@ -115,6 +120,14 @@ missed frame never freezes a window mid-air."
                   (:relative
                    (values (round (+ x (* (getf anim :dx) (- 1 k))))
                            (round (+ y (* (getf anim :dy) (- 1 k)))))))))))))
+
+(defun animation-land (win x y)
+  "End WIN's animation where the glide has reached at this moment.
+Return that position for layout target (X Y), and remove the
+animation, so the next render places WIN at whatever target the caller
+sets from that position. Without an animation, return X and Y."
+  (multiple-value-prog1 (animation-position win x y)
+    (remhash win *animations*)))
 
 (defun animation-drain ()
   "Main-loop pump: while anything animates, request fresh
