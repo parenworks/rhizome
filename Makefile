@@ -37,7 +37,10 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              prefix-help-key \
              prefix-key-log \
              float-stacking \
-             drag-cancel
+             drag-cancel \
+             idle-wait \
+             frame-pacing \
+             workspace-slide
 
 .PHONY: all build test install docs clean help
 
