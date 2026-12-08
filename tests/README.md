@@ -268,7 +268,9 @@ stubbed river requests. Run with:
   left click acts on the clicked bar's own hitboxes: a workspace cell
   switches that workspace on that bar's connector, a module runs its
   `:on-click` command, and a click on a bar with no hitboxes, or on a
-  surface that is no bar's, runs nothing.
+  surface that is no bar's, runs nothing. The hover veil is drawn only
+  on the bar under the pointer, and moving to another bar over a module
+  of the same name redraws it there.
 - `module-sources.lisp` - named sources own what they register: a
   module's keybindings and window rules survive reload-config (#25),
   the :config source is replaced wholesale by re-reading the file,

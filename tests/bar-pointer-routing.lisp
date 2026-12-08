@@ -1,9 +1,11 @@
 ;;; Tests pointer routing across per-output bars: a left click acts on
 ;;; the module or workspace cell drawn under the pointer on the bar the
-;;; pointer is over, and on no other bar's when that bar has none. Two
-;;; bars render for real into foreign buffers; text drawing, surface
-;;; commits, the snapshot and commands are stubbed. No compositor and
-;;; no bar process.
+;;; pointer is over, and on no other bar's when that bar has none; the
+;;; hover veil is drawn only on that bar; and moving the pointer to
+;;; another bar over a module of the same name counts as a hover
+;;; change. Two bars render for real into foreign buffers; text
+;;; drawing, surface commits, the snapshot and commands are stubbed. No
+;;; compositor and no bar process.
 (ql:quickload :rhizome)
 
 (in-package #:rhizome)
@@ -168,6 +170,25 @@
            nil)
     (bar-pointer-event :leave (list :unknown-surface))
     (br-render)))
+
+;;; --- The hover veil ---
+
+(br-case "hover veil"
+  (let ((clock-x (br-module-x *br-hdmi* :clock)))
+    (bar-pointer-event :enter (list 1 :hdmi-surface clock-x 5))
+    (br-ok "the veil is drawn only on the bar under the pointer"
+           (br-render) '(10))
+    (br-ok "right after a render the hover has not moved"
+           (bar-hover-moved-p) nil)
+    (bar-pointer-event :leave (list :hdmi-surface))
+    (bar-pointer-event :enter (list 2 :dvi-surface clock-x 5))
+    (br-ok "the same module on another bar is a hover change"
+           (bar-hover-moved-p) t)
+    (br-ok "the veil moves to the bar the pointer entered"
+           (br-render) '(11))
+    (bar-pointer-event :leave (list :dvi-surface))
+    (br-ok "leaving every bar is a hover change" (bar-hover-moved-p) t)
+    (br-ok "off every bar: no veil anywhere" (br-render) nil)))
 
 (format t "~&=== ~A passed, ~A failed ===~%" *br-pass* *br-fail*)
 (uiop:quit (if (zerop *br-fail*) 0 1))

@@ -80,10 +80,12 @@ leaves NIL outside it; never another bar's."
 bar re-render even when text modules are unchanged.")
 
 (defparameter *bar-hover-rendered* '%none
-  "The module under the pointer as of the last render ('%none when
-the pointer is off the bar). Pointer motion alone must re-render —
-the hover veil otherwise bakes into the buffer at click time and
-stays greyed over the module until unrelated content changes.")
+  "The bar-hover-key value as of the last render: the bar holding the
+pointer and the module under it ('%none for the module when the pointer
+is off every bar). Pointer motion alone must re-render: the hover veil
+otherwise bakes into the buffer at click time and stays greyed over the
+module until unrelated content changes.")
+
 (defparameter *bar-hitboxes* nil
   "Module click regions: list of (module-name start-x end-x),
 recorded during rendering.")
@@ -1147,8 +1149,10 @@ after it."
             (dolist (module modules)
               (setf x (bar-draw-segment-item ptr width height x y module
                                             fr fg fb br bg bb))))
-          ;; Hover: a subtle rounded accent fill under the pointer
+          ;; Hover: a subtle rounded accent fill under the pointer,
+          ;; on the bar that holds the pointer only
           (when (and *bar-pointer-x*
+                     (eq state *bar-pointer-ostate*)
                      (>= *bar-pointer-x* 0) (< *bar-pointer-x* width))
             (multiple-value-bind (ar ag ab) (theme-rgb :bar-hover)
               (dolist (hb *bar-hitboxes*)
@@ -1160,7 +1164,7 @@ after it."
                                       ar ag ab :alpha 35 :radius 4))))))))
     ;; stamp the hovered module even when no veil was drawn, so the
     ;; tick loop re-renders when the pointer leaves the bar
-    (setf *bar-hover-rendered* (bar-hover-module-now))
+    (setf *bar-hover-rendered* (bar-hover-key))
     (wl:wl-surface.attach (gethash :surface state) (gethash :wl-buffer state) 0 0)
     (wl:wl-surface.damage (gethash :surface state) 0 0 width height)
     (wl:wl-surface.commit (gethash :surface state))))
@@ -1382,6 +1386,17 @@ hitboxes and pointer position."
             (let ((*bar-hitboxes* (bar-pointer-hitboxes)))
               (bar-module-at *bar-pointer-x*)))
       '%none))
+
+(defun bar-hover-key ()
+  "What the hover veil depends on: a list of the bar state holding the
+pointer and the module under the pointer."
+  (list *bar-pointer-ostate* (bar-hover-module-now)))
+
+(defun bar-hover-moved-p ()
+  "True when the hover has changed since the last render: another bar
+holds the pointer, or another module is under it. Moving between two
+bars over modules of the same name counts as a change."
+  (not (equal (bar-hover-key) *bar-hover-rendered*)))
 
 (defun bar-module-at (x)
   "The module whose rendered area contains X, or NIL."
@@ -1668,8 +1683,7 @@ tick opens or closes the bar's surface to follow the WM snapshot."
                                 (or (bar-content-changed-p)
                                     (/= *tray-render-stamp*
                                         *tray-changed*)
-                                    (not (eq (bar-hover-module-now)
-                                             *bar-hover-rendered*))))
+                                    (bar-hover-moved-p)))
                        (setf *tray-render-stamp* *tray-changed*)
                        (let ((t0 (get-internal-real-time)))
                          (bar-render-all)
