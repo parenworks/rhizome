@@ -582,7 +582,9 @@ the socket-write result — callers match replies on this)."
       t)))
 
 (defun dbus-read-message (fd)
-  "Read one complete message from FD; NIL on EOF/error."
+  "Read one complete message from FD; NIL on EOF/error. A complete
+message whose contents do not parse returns :UNPARSEABLE, so one bad
+message from another client never ends the connection."
   (let ((fixed (sock-read-exact fd 16)))
     (unless fixed
       (return-from dbus-read-message nil))
@@ -616,7 +618,11 @@ the socket-write result — callers match replies on this)."
                                  :element-type '(unsigned-byte 8))))
             (replace all header)
             (replace all body :start1 header-size)
-            (parse-message all)))))))
+            (handler-case (parse-message all)
+              (error (e)
+                (format t "~&; Rhizome: dbus: dropped a message that ~
+does not parse: ~A~%" e)
+                :unparseable))))))))
 
 (defun dbus-connect (&key (path (dbus-bus-path)))
   "Connect and authenticate to the session bus. Returns a
@@ -680,6 +686,7 @@ socket closes, marking the connection down and waking the drain."
           (bt:condition-notify (dbus-connection-queue-cond conn))
           (return))
         (cond
+          ((eq msg :unparseable))
           ((and (member (dbus-message-type msg)
                         (list +dbus-msg-return+ +dbus-msg-error+))
                 (message-field msg 5))

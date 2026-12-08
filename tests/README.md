@@ -111,8 +111,10 @@ stubbed river requests. Run with:
   leaving the ribbon, toggling, and pipeline dispatch routing.
 - `dbus.lisp` - the pure-CL DBus wire layer: the bus path taken from
   `DBUS_SESSION_BUS_ADDRESS`, marshalling roundtrips for every wire
-  type (including the header a(yv) array), recorded Notify calls, then
-  LIVE integration on a private `dbus-daemon` started for the run:
+  type (including the header a(yv) array), recorded Notify calls, a
+  connection's reader thread on a socket pair (a message that does
+  not parse is dropped and reading goes on), then LIVE integration
+  on a private `dbus-daemon` started for the run:
   SASL auth, Hello, ListNames, RequestName/GetNameOwner round-trip,
   Properties.Get on the broker, and the reader thread. The live section
   connects only when the bus path is the private daemon's socket and

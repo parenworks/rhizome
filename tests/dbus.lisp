@@ -46,6 +46,67 @@
 0a00000073656e6465722d706964000178000000000000000ad6010000000000
 20030000")
 
+;;; A connection's reader thread reads one end of a socket pair; the
+;;; checks write wire bytes to the other end.
+(defun test-socketpair ()
+  "Return a connected pair of AF_UNIX stream sockets as two descriptors."
+  (cffi:with-foreign-object (fds :int 2)
+    (assert (zerop (cffi:foreign-funcall "socketpair" :int 1 :int 1 :int 0
+                                         :pointer fds :int)))
+    (values (cffi:mem-aref fds :int 0) (cffi:mem-aref fds :int 1))))
+
+(defun test-fake-connection (fd)
+  "Return a DBUS-CONNECTION on descriptor FD with its reader thread
+running, as DBUS-CONNECT leaves one after Hello. An error out of
+DBUS-READER-LOOP ends the thread, not the test process."
+  (let ((conn (make-dbus-connection
+                :fd fd :lock (bt:make-lock "test-dbus")
+                :pending (make-hash-table) :queue nil
+                :queue-lock (bt:make-lock "test-dbus-queue")
+                :queue-cond (bt:make-condition-variable)
+                :running t :unique-name ":1.1")))
+    (setf (dbus-connection-thread conn)
+          (bt:make-thread (lambda ()
+                            (handler-case (dbus-reader-loop conn)
+                              (error (e) e)))
+                          :name "test-dbus-reader"))
+    conn))
+
+(defun test-close-connection (conn)
+  "Shut CONN's socket down, wait for its reader thread to end, then
+close CONN's descriptor."
+  (cffi:foreign-funcall "shutdown" :int (dbus-connection-fd conn)
+                                   :int 2 :int)
+  (bt:join-thread (dbus-connection-thread conn))
+  (%sock-close (dbus-connection-fd conn)))
+
+(defun test-await (predicate &optional (seconds 3))
+  "Poll PREDICATE until it returns true or SECONDS pass; return its
+last value."
+  (loop with deadline = (+ (get-internal-real-time)
+                           (* seconds internal-time-units-per-second))
+        for value = (funcall predicate)
+        until (or value (> (get-internal-real-time) deadline))
+        do (sleep 0.02)
+        finally (return value)))
+
+(defun test-queued (conn)
+  "Return CONN's incoming queue head first: a message as its serial,
+any other item as itself."
+  (bt:with-lock-held ((dbus-connection-queue-lock conn))
+    (mapcar (lambda (item)
+              (if (dbus-message-p item) (dbus-message-serial item) item))
+            (dbus-connection-queue conn))))
+
+(defun test-call-bytes (serial &key (signature "s") (values (list "ping")))
+  "Return the wire bytes of a method call with SERIAL, as a peer sends it."
+  (build-outgoing
+    (make-outgoing-message
+      :type +dbus-msg-call+ :destination ":1.1"
+      :path "/org/rhizome/Test" :interface "org.rhizome.Test"
+      :member "Ping" :signature signature :values values)
+    serial))
+
 (require :sb-posix)
 
 (defun call-with-session-bus-address (address thunk)
@@ -351,6 +412,28 @@ missing refusal fails here without reaching any bus."
                        (hint "sender-pid") pid)
                    (ok (format nil "~A: expire timeout" label)
                        (eighth body) expire)))))
+
+    ;; --- a connection's reader thread on a socket pair ---
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (let ((conn (test-fake-connection ours)))
+        (unwind-protect
+             (let* ((bad (test-call-bytes 1))
+                    (sig (search (vector 8 1 (char-code #\g) 0 1
+                                         (char-code #\s) 0)
+                                 bad)))
+               ;; a body signature naming a type that does not exist
+               (setf (aref bad (+ sig 5)) (char-code #\z))
+               (sock-write-all theirs bad)
+               (sock-write-all theirs (test-call-bytes 2))
+               (test-await (lambda () (test-queued conn)) 2)
+               (ok "a message that does not parse is dropped"
+                   (test-queued conn) '(2))
+               (ok "the reader keeps reading after a message that does not parse"
+                   (and (bt:thread-alive-p (dbus-connection-thread conn))
+                        (dbus-connection-running conn))
+                   t))
+          (test-close-connection conn)
+          (%sock-close theirs))))
 
     ;; --- the live broker, on a private daemon only ---
     (dbus-refusal-control #'ok)
