@@ -1217,6 +1217,36 @@ bar: rhizome moves it down until the whole strip is in the usable area.
   '(:window-rules ((:match "pavucontrol" :titlebar nil))))
 #+end_src
 
+** Mouse focus policy
+
+By default a window takes keyboard focus when you click it, and the
+click also raises it. Set the policy to =:sloppy= and a pointer
+crossing into a window focuses it as well, the way StumpWM's
+=(setf *mouse-focus-policy* :sloppy)= does.
+
+#+begin_src lisp
+(rhizome:configure '(:pointer (:focus-policy :sloppy)))
+#+end_src
+
+Under =:sloppy=:
+
+- Pointer focus never raises: overlapping floats keep their stacking
+  until you click one.
+- Moving off a window onto empty space or the bar keeps the current
+  focus.
+- Only crossing into a window focuses it. Moving the pointer around
+  inside the window it is already in never does, so focus that a key
+  or command moved stays put until the pointer crosses into another
+  window.
+- A layout change, a workspace switch, a newly opened window, or rhizome's
+  own pointer warp (=:warp-on-switch=) can put a different
+  window under the pointer. None of them counts as a crossing.
+- The expose overview, prompts, menus, the launcher, prefix-key
+  capture, interactive frame resize, and an interactive float move or
+  resize hold pointer focus off until they finish.
+
+Any value other than =:sloppy= reads as =:click=.
+
 ** Pseudo-shadows on floats (decorations)
 
 river_decoration_v1, used as intended: every floating window gets

@@ -530,10 +530,11 @@ dimensions of floats on the current workspace."
   "Render-sequence decisions for floating windows on OUTPUT's current
 workspace: place new floats whose size is known (float-place-pending),
 position each at its float coordinates, border it, show it
-if hidden, and stack the floats above the tiling (focused float on
-top). Returns the floats actually rendered, so the render pass can
-exclude them from its hide logic. TILED-WINS, the tiles rendered on
-OUTPUT, is unused: floats go above every node."
+if hidden, and stack the floats above the tiling (the raised float,
+*raised-window*, on top until focus is cleared). Returns the
+floats actually rendered, so the render pass can exclude them from
+its hide logic. TILED-WINS, the tiles rendered on OUTPUT, is unused:
+floats go above every node."
   (declare (ignore tiled-wins))
   ;; First placements may move a float to another output or workspace:
   ;; settle them before choosing what this output renders
@@ -545,10 +546,10 @@ OUTPUT, is unused: floats go above every node."
                           (not (window-minimized-p win))
                           (eql (window-workspace win) workspace)))
                    (windows-on-output output)))
-         (focused (find-if #'window-focused-p floats)))
-    ;; Focused float renders last: it lands on top of the stack.
-    (when focused
-      (setf floats (append (remove focused floats) (list focused))))
+         (raised (find *raised-window* floats :test #'eq)))
+    ;; The raised float renders last: it lands on top of the stack.
+    (when raised
+      (setf floats (append (remove raised floats) (list raised))))
     ;; The first float goes to the top of the render list; each later
     ;; one directly above the one before. The tiles carry no stacking
     ;; order of their own, so the last tile rendered is not

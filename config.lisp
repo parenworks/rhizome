@@ -130,7 +130,12 @@ Returns (values value found-p)."
               ;; desktop becomes current: :stumpwm (MOD+Left on
               ;; empty desktop) or :niri (that, and pointer motion
               ;; onto empty desktop).
-              :output-focus :stumpwm)
+              :output-focus :stumpwm
+              ;; :focus-policy is :click (a click focuses a window)
+              ;; or :sloppy (the window the pointer crosses into also
+              ;; takes keyboard focus, without raising; StumpWM's
+              ;; *mouse-focus-policy*).
+              :focus-policy :click)
     ;; :name selects themes/NAME.theme; :roles and :elements adjust
     ;; it (see theme.lisp)
     :theme (:name "tokyo-night"
