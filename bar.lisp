@@ -758,19 +758,26 @@ exceed 255; those shift down to 8 bits."
 (defun load-icon (spec &key (size *bar-icon-size*))
   "SPEC's icon, decoded and scaled to SIZE px; cached. NIL if the
 icon cannot be found or decoded."
-  (or (gethash (cons spec size) *bar-icon-cache*)
-      (let ((file (find-icon-file spec)))
-        (when file
-          (setf (gethash (cons spec size) *bar-icon-cache*)
-                (handler-case
-                    (let ((png (pngload:load-file file :flatten t)))
-                      (scale-icon (pngload:width png)
-                                  (pngload:height png)
-                                  (pngload:data png)
-                                  size))
-                  (error ()
-                    (setf (gethash (cons spec size) *bar-icon-cache*)
-                          nil))))))))
+  ;; Negative caching is load-bearing: a spec that RESOLVES to no file
+  ;; must be remembered as NIL, or find-icon-file re-walks the theme
+  ;; tree (:wild-inferiors) on every render — the 5.3s bar-lag. A
+  ;; gethash miss and a cached NIL are distinguished by the second
+  ;; value; the decode-failure case was already cached, but the
+  ;; file-not-found case never was.
+  (multiple-value-bind (cached present-p)
+      (gethash (cons spec size) *bar-icon-cache*)
+    (if present-p
+        cached
+        (setf (gethash (cons spec size) *bar-icon-cache*)
+              (let ((file (find-icon-file spec)))
+                (when file
+                  (handler-case
+                      (let ((png (pngload:load-file file :flatten t)))
+                        (scale-icon (pngload:width png)
+                                    (pngload:height png)
+                                    (pngload:data png)
+                                    size))
+                    (error () nil))))))))
 
 (defun bar-draw-icons (ptr width height x y module base-r base-g base-b)
   "Draw an icons module's entries at (X, Y); one hitbox per entry so
