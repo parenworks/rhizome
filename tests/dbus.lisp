@@ -90,6 +90,20 @@ last value."
         do (sleep 0.02)
         finally (return value)))
 
+(defun test-peer-eof-p (fd &optional (seconds 2))
+  "T when a read on FD returns end of file within SECONDS. NIL when:
+- FD has no input by then;
+- the read yields data;
+- the read fails after poll reports a hang-up or error."
+  (cffi:with-foreign-object (pfd :char 8)
+    (setf (cffi:mem-ref pfd :int 0) fd
+          (cffi:mem-ref pfd :short 4) 1   ; POLLIN
+          (cffi:mem-ref pfd :short 6) 0)
+    (and (plusp (cffi:foreign-funcall "poll" :pointer pfd :unsigned-long 1
+                                      :int (round (* seconds 1000)) :int))
+         (cffi:with-foreign-pointer (buf 1)
+           (zerop (%sock-read fd buf 1))))))
+
 (defun test-queued (conn)
   "Return CONN's incoming queue head first: a message as its serial,
 any other item as itself."
@@ -434,6 +448,101 @@ missing refusal fails here without reaching any bus."
                    t))
           (test-close-connection conn)
           (%sock-close theirs))))
+    ;; a big-endian header, which the parser does not read
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (let ((conn (test-fake-connection ours)))
+        (unwind-protect
+             (progn
+               (sock-write-all theirs
+                               (coerce (list (char-code #\B) 1 0 1 0 0 0 0
+                                             0 0 0 4 0 0 0 0)
+                                       '(vector (unsigned-byte 8))))
+               (sock-write-all theirs (test-call-bytes 5))
+               (test-await (lambda () (test-queued conn)) 2)
+               (ok "a big-endian message is dropped" (test-queued conn) '(5))
+               (ok "the reader keeps reading after a big-endian message"
+                   (and (bt:thread-alive-p (dbus-connection-thread conn))
+                        (dbus-connection-running conn))
+                   t))
+          (test-close-connection conn)
+          (%sock-close theirs))))
+    ;; a body length past the 128 MiB protocol maximum cannot be framed
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (let ((conn (test-fake-connection ours))
+            (huge (+ (expt 2 27) 8)))
+        (unwind-protect
+             (progn
+               (sock-write-all theirs
+                               (coerce (list (char-code #\l) 1 0 1
+                                             (ldb (byte 8 0) huge)
+                                             (ldb (byte 8 8) huge)
+                                             (ldb (byte 8 16) huge)
+                                             (ldb (byte 8 24) huge)
+                                             1 0 0 0 0 0 0 0)
+                                       '(vector (unsigned-byte 8))))
+               (test-await (lambda () (test-queued conn)) 2)
+               (ok "a length past the protocol maximum shuts the connection down"
+                   (list (dbus-connection-running conn) (test-queued conn))
+                   '(nil (:closed)))
+               ;; before the cleanup below shuts or closes anything
+               (ok "the peer reads end of file after a header past the protocol maximum"
+                   (test-peer-eof-p theirs) t))
+          (test-close-connection conn)
+          (%sock-close theirs))))
+    ;; longer than *DBUS-MAX-MESSAGE-BYTES*, within the protocol maximum
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (let ((conn (test-fake-connection ours))
+            (limit *dbus-max-message-bytes*))
+        (unwind-protect
+             (progn
+               (setf *dbus-max-message-bytes* 4096)
+               (sock-write-all theirs
+                               (test-call-bytes
+                                 6 :values (list (make-string
+                                                  8000
+                                                  :initial-element #\x))))
+               (sock-write-all theirs (test-call-bytes 7))
+               (test-await (lambda () (test-queued conn)) 2)
+               (ok "a message longer than the limit is dropped"
+                   (test-queued conn) '(7))
+               (ok "the reader keeps reading after a message over the limit"
+                   (and (bt:thread-alive-p (dbus-connection-thread conn))
+                        (dbus-connection-running conn))
+                   t))
+          (setf *dbus-max-message-bytes* limit)
+          (test-close-connection conn)
+          (%sock-close theirs))))
+    ;; a fields array past the array limit, in a message under the
+    ;; message limit: the log names the array length and the array limit
+    (multiple-value-bind (ours theirs) (test-socketpair)
+      (unwind-protect
+           (let ((fields (+ +dbus-max-array-bytes+ 8))
+                 (result :unread)
+                 (log nil))
+             (assert (<= (+ fields 24) +dbus-max-message-length+))
+             (sock-write-all theirs
+                             (coerce (list (char-code #\l) 1 0 1 0 0 0 0
+                                           1 0 0 0
+                                           (ldb (byte 8 0) fields)
+                                           (ldb (byte 8 8) fields)
+                                           (ldb (byte 8 16) fields)
+                                           (ldb (byte 8 24) fields))
+                                     '(vector (unsigned-byte 8))))
+             (setf log (with-output-to-string (*standard-output*)
+                         (setf result (dbus-read-message ours))))
+             (ok "a fields array past the array limit logs the array limit"
+                 (list result
+                       (and (search (format nil "header fields length ~D"
+                                            fields)
+                                    log)
+                            t)
+                       (and (search (format nil "array length ~D"
+                                            +dbus-max-array-bytes+)
+                                    log)
+                            t))
+                 '(nil t t)))
+        (%sock-close ours)
+        (%sock-close theirs)))
 
     ;; --- the live broker, on a private daemon only ---
     (dbus-refusal-control #'ok)

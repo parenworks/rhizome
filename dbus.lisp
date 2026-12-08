@@ -81,6 +81,16 @@
                   (cffi:mem-ref buf :unsigned-char i)))
           (incf got r))))))
 
+(defun sock-skip (fd length)
+  "Read and discard LENGTH bytes from FD, at most 64 KiB at a time.
+Return T, or NIL at end of file."
+  (loop while (plusp length)
+        do (let ((chunk (min length 65536)))
+             (unless (sock-read-exact fd chunk)
+               (return-from sock-skip nil))
+             (decf length chunk)))
+  t)
+
 ;;; --- Local UTF-8 and IEEE-754 (no babel, no ieee-floats) ---
 
 (defun string->utf8 (string)
@@ -581,45 +591,78 @@ the socket-write result — callers match replies on this)."
         fd (string->utf8 (format nil "BEGIN~C~C" #\Return #\Newline)))
       t)))
 
+(defconstant +dbus-max-message-length+ (expt 2 27)
+  "Protocol maximum length of a whole message, in bytes.")
+
+(defconstant +dbus-max-array-bytes+ (expt 2 26)
+  "Protocol maximum length of one array, the header fields included.")
+
+(defparameter *dbus-max-message-bytes* (expt 2 25)
+  "Longest message DBUS-READ-MESSAGE parses, in bytes. A longer one
+within the protocol maximum is read past and dropped.")
+
 (defun dbus-read-message (fd)
-  "Read one complete message from FD; NIL on EOF/error. A complete
-message whose contents do not parse returns :UNPARSEABLE, so one bad
-message from another client never ends the connection."
+  "Read one message from FD and return it as a DBUS-MESSAGE.
+Return :UNPARSEABLE for a message consumed in full and dropped
+without a parse result, in any of these cases:
+- PARSE-MESSAGE rejects it;
+- it is big-endian, a byte order PARSE-MESSAGE does not read;
+- it is longer than *DBUS-MAX-MESSAGE-BYTES*.
+The next message on FD then reads from its first byte.
+Return NIL at end of file, on a read error, and on a header that
+cannot frame a message: an unknown byte-order mark, or lengths past
+the protocol maximum."
   (let ((fixed (sock-read-exact fd 16)))
     (unless fixed
       (return-from dbus-read-message nil))
-    (let* ((body-len (+ (aref fixed 4) (ash (aref fixed 5) 8)
-                        (ash (aref fixed 6) 16) (ash (aref fixed 7) 24)))
-           (fields-len (+ (aref fixed 12) (ash (aref fixed 13) 8)
-                          (ash (aref fixed 14) 16)
-                          (ash (aref fixed 15) 24)))
-           ;; the fields array starts at offset 12; its u32 length is
-           ;; included in the 16 fixed bytes we already have
-           (header-size (* 8 (ceiling (+ 16 fields-len) 8))))
-      (let ((rest-header (if (> header-size 16)
-                             (sock-read-exact fd (- header-size 16))
-                             #())))
-        (when (and (> header-size 16) (null rest-header))
+    (flet ((u32 (offset)
+             (if (= (aref fixed 0) (char-code #\B))
+                 (+ (ash (aref fixed offset) 24)
+                    (ash (aref fixed (+ offset 1)) 16)
+                    (ash (aref fixed (+ offset 2)) 8)
+                    (aref fixed (+ offset 3)))
+                 (+ (aref fixed offset)
+                    (ash (aref fixed (+ offset 1)) 8)
+                    (ash (aref fixed (+ offset 2)) 16)
+                    (ash (aref fixed (+ offset 3)) 24)))))
+      (unless (member (aref fixed 0) (list (char-code #\l) (char-code #\B)))
+        (format t "~&; Rhizome: dbus: unknown byte order ~D; ~
+shutting the connection down~%"
+                (aref fixed 0))
+        (return-from dbus-read-message nil))
+      (let* ((body-len (u32 4))
+             ;; the fields array starts at offset 12; its u32 length
+             ;; is part of the 16 fixed bytes already read
+             (fields-len (u32 12))
+             (header-size (* 8 (ceiling (+ 16 fields-len) 8)))
+             (total (+ header-size body-len)))
+        (when (> fields-len +dbus-max-array-bytes+)
+          (format t "~&; Rhizome: dbus: header fields length ~D past the ~
+protocol maximum array length ~D; shutting the connection down~%"
+                  fields-len +dbus-max-array-bytes+)
           (return-from dbus-read-message nil))
-        (let* ((header (if (> header-size 16)
-                           (let ((all (make-array header-size
-                                                  :element-type
-                                                  '(unsigned-byte 8))))
-                             (replace all fixed)
-                             (replace all rest-header :start1 16)
-                             all)
-                           fixed))
-               (body (if (plusp body-len)
-                         (sock-read-exact fd body-len)
-                         #())))
-          (when (and (plusp body-len) (null body))
+        (when (> total +dbus-max-message-length+)
+          (format t "~&; Rhizome: dbus: message length ~D past the ~
+protocol maximum message length ~D; shutting the connection down~%"
+                  total +dbus-max-message-length+)
+          (return-from dbus-read-message nil))
+        (when (or (= (aref fixed 0) (char-code #\B))
+                  (> total *dbus-max-message-bytes*))
+          (return-from dbus-read-message
+            (if (sock-skip fd (- total 16))
+                (progn
+                  (format t "~&; Rhizome: dbus: dropped a ~:[~;big-endian ~]~
+message of ~D bytes~%" (= (aref fixed 0) (char-code #\B)) total)
+                  :unparseable)
+                nil)))
+        (let ((rest (if (> total 16) (sock-read-exact fd (- total 16)) #())))
+          (unless rest
             (return-from dbus-read-message nil))
-          (let ((all (make-array (+ header-size (length body))
-                                 :element-type '(unsigned-byte 8))))
-            (replace all header)
-            (replace all body :start1 header-size)
+          (let ((all (make-array total :element-type '(unsigned-byte 8))))
+            (replace all fixed)
+            (replace all rest :start1 16)
             (handler-case (parse-message all)
-              (error (e)
+              (serious-condition (e)
                 (format t "~&; Rhizome: dbus: dropped a message that ~
 does not parse: ~A~%" e)
                 :unparseable))))))))
@@ -673,30 +716,42 @@ DBUS-CONNECTION, or NIL on failure."
       conn)))
 
 (defun dbus-reader-loop (conn)
-  "The reader thread: read messages, complete pending calls,
-enqueue everything else for the main-loop drain. Exits when the
-socket closes, marking the connection down and waking the drain."
+  "The reader thread. For each message read:
+- complete the pending call a reply or error answers;
+- drop an :UNPARSEABLE message;
+- enqueue anything else for the main-loop drain.
+DBUS-READ-MESSAGE returns NIL at end of file, on a read error, and on
+a header it cannot frame. On a NIL read, before returning:
+- mark the connection down;
+- queue :CLOSED;
+- wake the drain.
+On every exit, a NIL read or a non-local exit, shut the socket down;
+the connection ends at the bus, which releases every name CONN owns.
+The descriptor stays open: this function does not close it."
   (let ((fd (dbus-connection-fd conn)))
-    (loop
-      (let ((msg (dbus-read-message fd)))
-        (when (null msg)
-          (setf (dbus-connection-running conn) nil)
-          (bt:with-lock-held ((dbus-connection-queue-lock conn))
-            (push :closed (dbus-connection-queue conn)))
-          (bt:condition-notify (dbus-connection-queue-cond conn))
-          (return))
-        (cond
-          ((eq msg :unparseable))
-          ((and (member (dbus-message-type msg)
-                        (list +dbus-msg-return+ +dbus-msg-error+))
-                (message-field msg 5))
-           (bt:with-lock-held ((dbus-connection-lock conn))
-             (setf (gethash (message-field msg 5)
-                            (dbus-connection-pending conn))
-                   msg)))
-          (t
-           (bt:with-lock-held ((dbus-connection-queue-lock conn))
-             (push msg (dbus-connection-queue conn)))))))))
+    (unwind-protect
+         (loop
+           (let ((msg (dbus-read-message fd)))
+             (when (null msg)
+               (setf (dbus-connection-running conn) nil)
+               (bt:with-lock-held ((dbus-connection-queue-lock conn))
+                 (push :closed (dbus-connection-queue conn)))
+               (bt:condition-notify (dbus-connection-queue-cond conn))
+               (return))
+             (cond
+               ((eq msg :unparseable))
+               ((and (member (dbus-message-type msg)
+                             (list +dbus-msg-return+ +dbus-msg-error+))
+                     (message-field msg 5))
+                (bt:with-lock-held ((dbus-connection-lock conn))
+                  (setf (gethash (message-field msg 5)
+                                 (dbus-connection-pending conn))
+                        msg)))
+               (t
+                (bt:with-lock-held ((dbus-connection-queue-lock conn))
+                  (push msg (dbus-connection-queue conn)))))))
+      ;; SHUT_RDWR; the descriptor stays open
+      (cffi:foreign-funcall "shutdown" :int fd :int 2 :int))))
 
 (defun dbus-await-reply (conn serial &optional (timeout 5))
   "Block until the reply to SERIAL arrives (or TIMEOUT seconds)."
