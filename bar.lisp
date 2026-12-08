@@ -1614,9 +1614,12 @@ tick opens or closes the bar's surface to follow the WM snapshot."
                        (setf *tray-render-stamp* *tray-changed*)
                        (let ((t0 (get-internal-real-time)))
                          (bar-render-all)
+                         ;; internal-time units -> milliseconds: DIVIDE by
+                         ;; units-per-ms, never multiply (the inverted
+                         ;; conversion printed numbers 1e9x too large)
                          (format t "~&; Rhizome [bar-lag]: render took ~D ms~%"
-                                 (round (* (- (get-internal-real-time) t0)
-                                           1000 internal-time-units-per-second)))))
+                                 (round (/ (- (get-internal-real-time) t0)
+                                           (/ internal-time-units-per-second 1000))))))
                      (loop while (and *bar-running*
                                       (wl:wl-display-listen display))
                            do (safe-dispatch display))
