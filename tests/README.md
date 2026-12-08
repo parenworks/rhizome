@@ -241,6 +241,12 @@ stubbed river requests. Run with:
   the first is configured or during a resize (one surface, one
   buffer), and reopening an overlay over a state that still holds a
   buffer.
+- `rounded-surface.lisp` - the antialiased rounded-rectangle helpers:
+  the signed distance from a point inside, outside, and on the outline
+  of a rounded rect (corner arc included, radius clamped to half the
+  shorter side), edge coverage of 1, 0, and partial across an edge, a
+  corner pixel the arc crosses being partly covered, the premultiplied
+  pixel of a fill under a border, and the counter of distance calls.
 
 
 

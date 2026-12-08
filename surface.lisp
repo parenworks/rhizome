@@ -123,6 +123,55 @@ pills all route through it."
         ((or edge (and in-corner (>= d (- rr 1.5)))) (values t t))
         (t (values t nil))))))
 
+(defvar *rounded-rect-distance-calls* 0
+  "How many times rounded-rect-distance has run. A counter for tests
+and measurements; no drawing path reads it.")
+
+(declaim (type fixnum *rounded-rect-distance-calls*))
+
+(declaim (inline rounded-rect-distance edge-coverage))
+
+(defun rounded-rect-distance (x y w h radius)
+  "Signed distance in px from the point (X Y) to the outline of the
+W x H rect at the origin with corner RADIUS: negative inside, positive
+outside, exact everywhere. RADIUS is clamped to half the shorter side."
+  (declare (type single-float x y w h radius)
+           (optimize (speed 3) (safety 0)))
+  (incf *rounded-rect-distance-calls*)
+  (let* ((hw (* 0.5 w))
+         (hh (* 0.5 h))
+         (r (max 0.0 (min radius hw hh)))
+         (qx (- (abs (- x hw)) (- hw r)))
+         (qy (- (abs (- y hh)) (- hh r)))
+         (ox (max qx 0.0))
+         (oy (max qy 0.0)))
+    (declare (type single-float hw hh r qx qy)
+             (type (single-float 0.0) ox oy))
+    (- (+ (sqrt (+ (* ox ox) (* oy oy)))
+          (min (max qx qy) 0.0))
+       r)))
+
+(defun edge-coverage (d)
+  "Area coverage of a pixel whose centre lies D px outside an edge:
+1.0 at D <= -0.5, 0.0 at D >= 0.5, linear between."
+  (declare (type single-float d)
+           (optimize (speed 3) (safety 0)))
+  (max 0.0 (min 1.0 (- 0.5 d))))
+
+(defun rounded-surface-pixel (fill stroke r g b border-r border-g border-b
+                              alpha)
+  "The premultiplied pixel of a fill in R G B under a border in
+BORDER-R BORDER-G BORDER-B, at FILL and STROKE coverage (0-255,
+STROKE <= FILL) and surface ALPHA (0-255)."
+  (let ((inner (- fill stroke)))
+    (flet ((channel (body border)
+             (round (* alpha (+ (* body inner) (* border stroke)))
+                    (* 255 255))))
+      (logior (ash (round (* alpha fill) 255) 24)
+              (ash (channel r border-r) 16)
+              (ash (channel g border-g) 8)
+              (channel b border-b)))))
+
 (defun fill-rounded-rect (ptr width height x y w h r g b
                               &key (alpha 255) (radius 0))
   "Fill a (rounded when RADIUS > 0) rect at (X Y W H) — the
