@@ -254,6 +254,26 @@ stubbed river requests. Run with:
   and the handover flag. All subprocess calls stubbed.
 - `bt-module.lisp` - the bluetooth module: parse, placeholder-name
   filtering, the menu's noise gate (a MODULE, like network-menu).
+- `bar-adoption-build.lisp` - a WM adopts a surviving bar only when
+  the build the bar recorded in its per-pid file under
+  `XDG_RUNTIME_DIR` (or `/tmp` when that is unset) matches the WM's own
+  build, and an unknown build matches nothing. The WM that launches a
+  bar records the build under the new pid, so a successor adopts a bar
+  that is still loading. When no surviving bar of this display
+  matches, each one is stopped by pid, with one log line naming it and
+  saying whether it has another build or no readable build, and a
+  fresh bar is launched. A bar is of this display when its
+  `WAYLAND_DISPLAY` and the WM's resolve to one socket path, a
+  relative name under that process's own `XDG_RUNTIME_DIR`, and never
+  when its environment cannot be read; an environment holding bytes
+  that are not UTF-8 is still read. A bar of another display is never
+  touched, and no bar is stopped by name. stop-bar stops the adopted
+  bar by its pid, each bar stopped by pid loses its build file, and a
+  restart for changed settings logs no replacement for the bar it just
+  stopped. The build identity covers every source
+  component and changes with file contents. The build file is written
+  mode 0600, and forget-bar-build removes it. pgrep, kill, pkill, and
+  process launch are stubbed.
 - `network-menu.lisp` - the network configurator (a MODULE: the
   suite loads rhizome-net from the repo's modules/ directory the
   way a user loads it): nmcli terse-line
