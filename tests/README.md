@@ -267,6 +267,35 @@ stubbed river requests. Run with:
   from execute-command; wse and putsel take the rest of the line,
   spaces included; scratchpad with no argument keeps the default
   scratchpad. Downstream calls stubbed.
+- `ipc-reply-printing.lisp` - IPC and eval-prompt replies print any
+  result, a frame or a circular list included, as a bounded string
+  without killing or hanging the WM; a value that cannot be printed,
+  or an error from the command, comes back as an error line, and
+  ordinary replies are unchanged. A reply holding non-ASCII text, or
+  one longer than a single read, reaches the client whole.
+- `ipc-reply-frame-tree.lisp` - a command whose handler returns a
+  frame tree built with split-frame beside a circular list, dispatched
+  as an IPC command line, gets a bounded reply that starts with
+  `(#S(FRAME`, and the next command still answers.
+- `ipc-reply-framing.lisp` - a reply that spans several lines reaches
+  the Lisp client and session/rhizome-cmd whole. On the wire every
+  reply is one line, with a newline sent as \n and a backslash as \\,
+  so a reply holding neither keeps its exact octets.
+- `ipc-request-decoding.lisp` - a request whose multi-byte UTF-8
+  character arrives split across two reads decodes intact.
+- `ipc-client-lifecycle.lisp` - a reply queued for a client that has
+  gone is dropped and never reaches a descriptor that reused the
+  client's number; a client that shuts its write side after its
+  request still gets the reply.
+- `ipc-slow-client.lisp` - a client that sends commands and never
+  reads their replies cannot stall the thread that drains the command
+  queue (the WM's main thread).
+- `ipc-client-idle.lisp` - a client that neither reads its replies
+  nor sends for `*ipc-client-idle-seconds*` is dropped, so it cannot
+  keep other clients from being served; a client that reads slowly
+  but steadily, even 16 KiB at a time, keeps its connection and gets
+  every reply. Every drop for a deadline or the output cap writes one
+  log line naming its reason.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.
