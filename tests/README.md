@@ -157,6 +157,10 @@ stubbed river requests. Run with:
   or unbind of `?` overrides the default and holds through a rebuild
   of the defaults and a move of the prefix key. One section presses
   `C-t ?` as river delivers it: Shift with evdev 53.
+- `prefix-key-log.lisp` - with debug event logging on,
+  `(:debug (:events t))`, the prefix capture logs each key it handles by
+  name, and the keyboard handler logs a key with no keysym by its evdev
+  code. Keys enter at prefix-handle-key and as wl_keyboard key events.
 - `key-grabs.lisp` - grab sync against stubbed river requests: river
   grabs exactly the first keys the top keymaps bind; binding,
   unbinding, undefine-key, set-user-mod, set-modifier, set-prefix-key,
