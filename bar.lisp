@@ -1072,81 +1072,101 @@ after it."
                          fr fg fb module))))
 
 (defun %bar-render (state)
-  "Render the bar content into the shm buffer and commit the surface."
+  "Render the bar into the shm buffer and commit the surface. The
+static layers come from the cache (see bar-static-layer); the active
+underline, the modules, and the hover veil are drawn over them, into
+the body of a padded surface. Hitboxes are in body coordinates."
+  (let ((ptr (gethash :shm-ptr state)))
+    (when (or (null ptr) (cffi:null-pointer-p ptr))
+      (return-from %bar-render)))
   (let* ((ptr (gethash :shm-ptr state))
-         (width (gethash :width state))
-         (height (gethash :height state))
+         (surface-width (gethash :width state))
+         (surface-height (gethash :height state))
+         (pad (gethash :pad state 0))
+         (width (- surface-width (* 2 pad)))
+         (height (- surface-height (* 2 pad)))
          (padding (max (config-getf '(:bar) :padding :default 6)
                        (+ (config-getf '(:bar) :corner-radius :default 10)
                           (config-getf '(:bar) :padding :default 6)))))
-    (when (or (null ptr) (cffi:null-pointer-p ptr))
+    (unless (and (plusp width) (plusp height))
       (return-from %bar-render))
-    (multiple-value-bind (br bg bb) (theme-rgb :bar-background)
-      (multiple-value-bind (fr fg fb) (theme-rgb :bar-foreground)
-        (let ((margin (config-getf '(:bar) :margin :default 8)))
-          (if (plusp (config-getf '(:bar) :corner-radius :default 10))
-              (multiple-value-bind (rdr rdg rdb) (theme-rgb :bar-border)
-                (paint-rounded-surface ptr width height br bg bb
-                                        :alpha (bar-surface-alpha)
-                                        :radius (config-getf '(:bar)
-                                                  :corner-radius :default 10)
-                                        :border-r rdr :border-g rdg
-                                        :border-b rdb))
-              ;; margin 0: the classic full-strip bar
-              (bar-clear ptr width height br bg bb))
-        ;; Active-screen indicator: a 2px underline strip on the bar of
-        ;; the display commands target (the current output), in the
-        ;; accent colour. Other displays' bars stay plain - one glance
-        ;; says where MOD+N, the launcher, and new windows go.
-        (when (and (config-getf '(:bar) :active-underline :default t)
-                   (eql *bar-render-registry-name*
-                        (getf (bar-snapshot) :focused-output)))
-          (multiple-value-bind (ur ug ub) (theme-rgb :bar-active-underline)
-            (let ((argb (logior (ash 255 24)
-                                 (ash ur 16) (ash ug 8) ub)))
-              (loop for y from (- height 2) below height
-                    do (loop for x below width
-                             do (put-pixel-argb ptr width height
-                                                x y argb)))))))
-        (let ((y (floor (- height (font-line-height)) 2)))
-          (setf *bar-hitboxes* nil)
-          ;; Left segment
-          (let ((x padding))
-            (dolist (module (bar-segment-modules :left))
-              (setf x (bar-draw-segment-item ptr width height x y module
-                                            fr fg fb br bg bb))))
-          ;; Center segment
-          (let* ((modules (bar-segment-modules :center))
-                 (total (bar-segment-width modules))
-                 (x (floor (- width total) 2)))
-            (dolist (module modules)
-              (setf x (bar-draw-segment-item ptr width height x y module
-                                            fr fg fb br bg bb))))
-          ;; Right segment
-          (let* ((modules (bar-segment-modules :right))
-                 (total (bar-segment-width modules))
-                 (x (- width padding total)))
-            (dolist (module modules)
-              (setf x (bar-draw-segment-item ptr width height x y module
-                                            fr fg fb br bg bb))))
-          ;; Hover: a subtle rounded accent fill under the pointer,
-          ;; on the bar that holds the pointer only
-          (when (and *bar-pointer-x*
-                     (eq state *bar-pointer-ostate*)
-                     (>= *bar-pointer-x* 0) (< *bar-pointer-x* width))
-            (multiple-value-bind (ar ag ab) (theme-rgb :bar-hover)
-              (dolist (hb *bar-hitboxes*)
-                (when (and (<= (second hb) *bar-pointer-x*)
-                           (< *bar-pointer-x* (third hb)))
-                  (blend-rounded-rect ptr width height
-                                      (second hb) 2
-                                      (- (third hb) (second hb)) (- height 4)
-                                      ar ag ab :alpha 35 :radius 4))))))))
+    (let* ((active (bar-ostate-active-p))
+           (static (bar-static-layer
+                    state (bar-static-spec surface-width surface-height
+                                           pad active)))
+           (body (if (zerop pad)
+                     ptr
+                     (bar-body-buffer state width height))))
+      (cffi:foreign-funcall "memcpy" :pointer ptr :pointer static
+                            :unsigned-long (* 4 surface-width surface-height)
+                            :pointer)
+      (unless (zerop pad)
+        (bar-copy-rows body width height static surface-width surface-height
+                       height width :src-x pad :src-y pad))
+      (multiple-value-bind (br bg bb) (parse-hex-color
+                                       (bar-background-color active))
+        (multiple-value-bind (fr fg fb) (theme-rgb :bar-foreground)
+          ;; Active-screen indicator: a 2px underline strip on the bar of
+          ;; the display commands target (the current output), in the
+          ;; accent colour. Other displays' bars stay plain - one glance
+          ;; says where MOD+N, the launcher, and new windows go. Not
+          ;; drawn under (:bar :active-screen t): the lit body and its
+          ;; outline mark that bar, and the strip's square ends would
+          ;; overhang the rounded ends.
+          (when (and (config-getf '(:bar) :active-underline :default t)
+                     (not (config-getf '(:bar) :active-screen :default nil))
+                     (eql *bar-render-registry-name*
+                          (getf (bar-snapshot) :focused-output)))
+            (multiple-value-bind (ur ug ub) (theme-rgb :bar-active-underline)
+              (let ((argb (logior (ash 255 24)
+                                   (ash ur 16) (ash ug 8) ub)))
+                (loop for y from (- height 2) below height
+                      do (loop for x below width
+                               do (put-pixel-argb body width height
+                                                  x y argb))))))
+          (let ((y (floor (- height (font-line-height)) 2)))
+            (setf *bar-hitboxes* nil)
+            ;; Left segment
+            (let ((x padding))
+              (dolist (module (bar-segment-modules :left))
+                (setf x (bar-draw-segment-item body width height x y module
+                                              fr fg fb br bg bb))))
+            ;; Center segment
+            (let* ((modules (bar-segment-modules :center))
+                   (total (bar-segment-width modules))
+                   (x (floor (- width total) 2)))
+              (dolist (module modules)
+                (setf x (bar-draw-segment-item body width height x y module
+                                              fr fg fb br bg bb))))
+            ;; Right segment
+            (let* ((modules (bar-segment-modules :right))
+                   (total (bar-segment-width modules))
+                   (x (- width padding total)))
+              (dolist (module modules)
+                (setf x (bar-draw-segment-item body width height x y module
+                                              fr fg fb br bg bb))))
+            ;; Hover: a subtle rounded accent fill under the pointer,
+            ;; on the bar that holds the pointer only
+            (when (and *bar-pointer-x*
+                       (eq state *bar-pointer-ostate*)
+                       (>= *bar-pointer-x* 0) (< *bar-pointer-x* width))
+              (multiple-value-bind (ar ag ab) (theme-rgb :bar-hover)
+                (dolist (hb *bar-hitboxes*)
+                  (when (and (<= (second hb) *bar-pointer-x*)
+                             (< *bar-pointer-x* (third hb)))
+                    (blend-rounded-rect body width height
+                                        (second hb) 2
+                                        (- (third hb) (second hb)) (- height 4)
+                                        ar ag ab :alpha 35 :radius 4))))))))
+      (unless (zerop pad)
+        (bar-copy-rows ptr surface-width surface-height body width height
+                       height width :dst-x pad :dst-y pad)))
     ;; stamp the hovered module even when no veil was drawn, so the
     ;; tick loop re-renders when the pointer leaves the bar
     (setf *bar-hover-rendered* (bar-hover-key))
     (wl:wl-surface.attach (gethash :surface state) (gethash :wl-buffer state) 0 0)
-    (wl:wl-surface.damage (gethash :surface state) 0 0 width height)
+    (wl:wl-surface.damage (gethash :surface state) 0 0
+                          surface-width surface-height)
     (wl:wl-surface.commit (gethash :surface state))))
 
 (defparameter *bar-output-registry-names* (make-hash-table)
@@ -1159,6 +1179,306 @@ snapshot's output-workspaces keys.")
 (defparameter *bar-render-output* nil
   "The river output this bar render targets: workspace modules read
 their display's workspace from the snapshot through it.")
+
+;;; --- Active screen ---
+;;;
+;;; Under (:bar :active-screen t), with more than one output, the bar
+;;; of the output holding keyboard focus takes a lit body and a wider
+;;; outline, so it differs from the other bars in lightness and in
+;;; shape, not in hue alone. (:bar :active-glow t) adds a glow that
+;;; lights the pad under the body, and faintly its sides and top. All
+;;; three follow the one test in bar-ostate-active-p.
+
+(defun bar-active-screen-p (&optional (snapshot (bar-snapshot)))
+  "True when the bar being rendered is on the output holding keyboard
+focus (*bar-render-registry-name* is SNAPSHOT's :focused-output) and
+SNAPSHOT lists more than one output."
+  (and *bar-render-registry-name*
+       (eql *bar-render-registry-name* (getf snapshot :focused-output))
+       (> (length (getf snapshot :output-workspaces)) 1)))
+
+(defun bar-ostate-active-p ()
+  "True when the bar being rendered takes the active-screen treatment:
+(:bar :active-screen) is on and bar-active-screen-p holds. With
+(:bar :active-screen) NIL, the default, every bar is inactive."
+  (and (config-getf '(:bar) :active-screen :default nil)
+       (bar-active-screen-p)
+       t))
+
+(defun bar-background-color (active-p)
+  "The bar background as \"#rrggbb\": the :bar-background-active
+element when ACTIVE-P, otherwise :bar-background-inactive, which
+follows :bar-background unless set."
+  (theme-color (if active-p
+                   :bar-background-active
+                   :bar-background-inactive)))
+
+;;; --- Static layers ---
+;;;
+;;; The bar's background, outline, and active-screen glow change only
+;;; when one of these changes:
+;;;   - the bar's size
+;;;   - the theme
+;;;   - the settings
+;;;   - the active screen
+;;; They are painted once into a cached buffer per ostate; a redraw
+;;; copies that buffer and draws the modules over it, so a module
+;;; change repaints no rounded shape.
+
+(defun bar-glow-radius ()
+  "The active-screen glow width in px: (:bar :active-glow-radius),
+clamped to 4 to 12 (8 when unset or not a number), then to one less
+than (:bar :margin), so the padded surface stays inside the band the
+bar reserves. 0 unless both (:bar :active-screen) and (:bar
+:active-glow) are on, and 0 when the margin is 1 or less. The glow is
+opt-in: (:bar :active-glow) defaults to NIL."
+  (if (and (config-getf '(:bar) :active-screen :default nil)
+           (config-getf '(:bar) :active-glow :default nil))
+      (let* ((radius (config-getf '(:bar) :active-glow-radius :default 8))
+             (wanted (if (realp radius)
+                         (max 4 (min 12 (round radius)))
+                         8))
+             (margin (config-getf '(:bar) :margin :default 8))
+             (room (if (realp margin) (1- (round margin)) 0)))
+        (max 0 (min wanted room)))
+      0))
+
+(defun bar-glow-pad ()
+  "Px the bar surface is padded by on every side: one more than the
+glow radius, so the glow has faded to nothing before the surface
+edge, or 0 with the glow off. Never more than (:bar :margin) (see
+bar-glow-radius). Every bar takes the same pad, so a focus change
+moves no body."
+  (let ((radius (bar-glow-radius)))
+    (if (plusp radius) (1+ radius) 0)))
+
+(defun bar-surface-geometry (height margin pad)
+  "The layer-surface requests for a bar body HEIGHT px tall, MARGIN px
+from the output's edges, on a surface padded by PAD, as (VALUES
+SIDE-MARGIN SURFACE-HEIGHT EXCLUSIVE-ZONE). The margins shrink and
+the exclusive zone, counted from the top margin, grows by PAD, so the
+body and the reserved area stay where they are on an unpadded
+surface. With PAD at most MARGIN the surface stays inside the
+reserved band."
+  (values (- margin pad)
+          (+ height (* 2 pad))
+          (+ (* 2 margin) height pad)))
+
+(defparameter *bar-glow-strength* 0.5
+  "Alpha of the active-screen glow at the bar's bottom edge, 0.0 to 1.0.
+Beside and above the body the glow takes a third of it.")
+
+(defvar *bar-static-cache-enabled* t
+  "When NIL, every bar render repaints the static layers instead of
+copying the cached ones. For measurement and tests.")
+
+(defun bar-static-spec (width height pad active-p)
+  "Everything the static layers of a WIDTH x HEIGHT bar surface depend
+on, as a plist, with the body inset by PAD on every side. ACTIVE-P
+selects the :bar-background-active body and a 1.5 px
+:bar-outline-active outline. An inactive bar takes a 1 px :bar-border
+outline, or none when it has no corner radius. The glow is drawn on
+an active bar only when PAD is non-zero, at *bar-glow-strength*."
+  (let ((radius (config-getf '(:bar) :corner-radius :default 10)))
+    (list :width width :height height :pad pad :radius radius
+          :alpha (bar-surface-alpha)
+          :background (multiple-value-list
+                       (parse-hex-color (bar-background-color active-p)))
+          :outline (multiple-value-list
+                    (theme-rgb (if active-p :bar-outline-active :bar-border)))
+          :outline-width (if (or active-p (plusp radius))
+                             (if active-p 1.5 1)
+                             0)
+          :glow (and active-p (plusp pad)
+                     (multiple-value-list (theme-rgb :bar-outline-active)))
+          :glow-radius (max 0 (1- pad))
+          :glow-strength *bar-glow-strength*)))
+
+(defun bar-glow-below (cy d height corner)
+  "The BELOW argument of bar-glow-alpha, 0.0 to 1.0, for a point at row
+centre CY and D px outside a body of HEIGHT with corner radius CORNER:
+the sine of the point's angle under the level of the bottom corners'
+centres. 1.0 straight below the bottom edge, 0.0 beside or above the
+body."
+  (declare (type single-float cy d height corner))
+  (let ((reach (+ d corner)))
+    (if (plusp reach)
+        (max 0.0 (min 1.0 (/ (- cy (- height corner)) reach)))
+        0.0)))
+
+(defun bar-glow-alpha (d radius peak &optional (below 1.0))
+  "Glow alpha (0.0 to 255.0) D px outside the bar body for a glow of
+RADIUS px peaking at PEAK. BELOW, 0.0 to 1.0, is how far under the body
+the point lies: 1.0 straight below its bottom edge, 0.0 beside or above
+it, between the two round the bottom corners.
+Straight below, the alpha is PEAK at the edge and falls as the square of
+the distance left to RADIUS + 0.5, reaching 0.0 with no slope at the
+pad's outermost row, so the fade ends without an edge. Beside and above
+the body the glow takes a third of PEAK and half that reach; BELOW
+blends the two. 0.0 when RADIUS is not positive."
+  (declare (type single-float d radius peak below))
+  (if (<= radius 0.0)
+      0.0
+      (let ((reach (* (+ radius 0.5) (+ 0.5 (* 0.5 below))))
+            (x (max d 0.0)))
+        (if (>= x reach)
+            0.0
+            (let ((u (- 1.0 (/ x reach))))
+              (* peak (+ (/ 1.0 3.0) (* (/ 2.0 3.0) below)) u u))))))
+
+(defun bar-glow-onto (pixel d f cy height corner radius peak glow)
+  "PIXEL, a premultiplied ARGB pixel at fill coverage F, with the glow
+colour GLOW, a list (R G B), added at the alpha bar-glow-alpha gives a
+glow of RADIUS px peaking at PEAK, for a point at row centre CY and D
+px outside a body of HEIGHT with corner radius CORNER.
+A function of its own, not inlined: the per-pixel loop of
+bar-paint-static runs slower with this code in its body."
+  (destructuring-bind (gr gg gb) glow
+    (let ((ga (min (- 255 (ldb (byte 8 24) pixel))
+                   (round (* (bar-glow-alpha d radius peak
+                                             (bar-glow-below cy d height corner))
+                             (- 1.0 f))))))
+      (if (plusp ga)
+          ;; Packed add: the glow alpha is capped at 255 less the body
+          ;; alpha, and no premultiplied channel exceeds its alpha, so
+          ;; no channel carries into the next.
+          (+ pixel (make-argb gr gg gb :alpha ga))
+          pixel))))
+
+(defun bar-paint-static (ptr spec)
+  "Paint the static layers SPEC describes (see bar-static-spec) into
+the buffer at PTR, writing every pixel: the body, inset by :pad, in
+:background under an :outline-width px :outline, both at :alpha, and
+outside the body the :glow colour falling off over :glow-radius px
+from :glow-strength at the bottom edge, fainter and shorter beside and
+above the body (see bar-glow-alpha).
+One distance field gives the body, outline, and glow coverage, so all
+three meet without a seam. Premultiplied.
+Within a row a pixel depends only on its distance from the body's
+edge, so the last pixel is reused while that distance repeats, which
+it does along the top and bottom edges: coverage and glow work grow
+with the body's height and corners, not its width.
+An unpadded SPEC with no glow and an outline at most 1 px wide is the
+plain bar: it is painted with paint-rounded-surface, or with bar-clear
+when :radius is 0."
+  (when (and (zerop (getf spec :pad))
+             (null (getf spec :glow))
+             (<= (getf spec :outline-width) 1))
+    (destructuring-bind (br bg bb) (getf spec :background)
+      (if (plusp (getf spec :radius))
+          (destructuring-bind (orr og ob) (getf spec :outline)
+            ;; paint-rounded-surface writes only the body: the corners
+            ;; outside it would keep whatever the buffer held
+            (loop for i below (* (getf spec :width) (getf spec :height))
+                  do (setf (cffi:mem-aref ptr :uint32 i) 0))
+            (paint-rounded-surface ptr (getf spec :width) (getf spec :height)
+                                   br bg bb
+                                   :alpha (getf spec :alpha)
+                                   :radius (getf spec :radius)
+                                   :border-r orr :border-g og :border-b ob))
+          (bar-clear ptr (getf spec :width) (getf spec :height) br bg bb)))
+    (return-from bar-paint-static))
+  (destructuring-bind
+      (&key width height pad radius alpha background outline outline-width glow
+         glow-radius glow-strength &allow-other-keys)
+      spec
+    (destructuring-bind (br bg bb) background
+      (destructuring-bind (orr og ob) outline
+        (let* ((bw (float (- width (* 2 pad)) 1.0))
+               (bh (float (- height (* 2 pad)) 1.0))
+               (rad (float radius 1.0))
+               (corner (max 0.0 (min rad (* 0.5 bw) (* 0.5 bh))))
+               (ow (float outline-width 1.0))
+               (fpad (float pad 1.0))
+               (grad (float glow-radius 1.0))
+               (peak (* 255.0 (float (or glow-strength *bar-glow-strength*) 1.0)))
+               (body (rounded-surface-pixel 255 0 br bg bb orr og ob alpha))
+               (edge (rounded-surface-pixel 255 255 br bg bb orr og ob alpha))
+               (last-d nil)
+               (last-pixel 0))
+          (dotimes (y height)
+            (let ((cy (- (+ (float y 1.0) 0.5) fpad)))
+              ;; the glow also depends on the row, so no pixel carries
+              ;; over from the row above
+              (setf last-d nil)
+              (dotimes (x width)
+                (let ((d (rounded-rect-distance (- (+ (float x 1.0) 0.5) fpad)
+                                                cy bw bh rad)))
+                  (unless (eql d last-d)
+                    (let* ((f (edge-coverage d))
+                           (fi (round (* 255 f)))
+                           (si (if (plusp ow)
+                                   (round (* 255 (- f (edge-coverage (+ d ow)))))
+                                   0))
+                           (pixel (cond ((zerop fi) 0)
+                                        ((and (= fi 255) (zerop si)) body)
+                                        ((and (= fi 255) (= si 255)) edge)
+                                        (t (rounded-surface-pixel fi si br bg bb
+                                                                  orr og ob alpha)))))
+                      (when (and glow (< fi 255))
+                        (setf pixel (bar-glow-onto pixel d f cy bh corner
+                                                   grad peak glow)))
+                      (setf last-d d
+                            last-pixel pixel)))
+                  (put-pixel-argb ptr width height x y last-pixel))))))))))
+
+(defun bar-free-static (state)
+  "Release STATE's cached static layers and module scratch buffer."
+  (dolist (key '(:static-ptr :body-ptr))
+    (let ((ptr (gethash key state)))
+      (when (and ptr (not (cffi:null-pointer-p ptr)))
+        (cffi:foreign-free ptr))
+      (remhash key state)))
+  (dolist (key '(:static-spec :static-size :body-size))
+    (remhash key state)))
+
+(defun bar-static-layer (state spec)
+  "The buffer holding STATE's static layers as SPEC describes them,
+repainted only when SPEC differs from the one it was painted for, or
+on every call while *bar-static-cache-enabled* is NIL."
+  (let ((ptr (gethash :static-ptr state))
+        (size (* (getf spec :width) (getf spec :height))))
+    (unless (and ptr
+                 *bar-static-cache-enabled*
+                 (equal spec (gethash :static-spec state)))
+      (unless (and ptr (eql size (gethash :static-size state)))
+        (bar-free-static state)
+        (setf ptr (cffi:foreign-alloc :uint32 :count (max 1 size)
+                                              :initial-element 0)
+              (gethash :static-ptr state) ptr
+              (gethash :static-size state) size))
+      (bar-paint-static ptr spec)
+      (setf (gethash :static-spec state) spec))
+    ptr))
+
+(defun bar-body-buffer (state width height)
+  "STATE's WIDTH x HEIGHT scratch buffer for drawing the modules of a
+padded bar, allocated on first use and when the size changes."
+  (let ((ptr (gethash :body-ptr state))
+        (size (* width height)))
+    (unless (and ptr (eql size (gethash :body-size state)))
+      (when ptr (cffi:foreign-free ptr))
+      (setf ptr (cffi:foreign-alloc :uint32 :count (max 1 size))
+            (gethash :body-ptr state) ptr
+            (gethash :body-size state) size))
+    ptr))
+
+(defun bar-copy-rows (dst dst-width dst-height src src-width src-height
+                      rows width &key (dst-x 0) (dst-y 0) (src-x 0) (src-y 0))
+  "Copy ROWS rows of WIDTH pixels from (SRC-X SRC-Y) of the SRC-WIDTH x
+SRC-HEIGHT buffer SRC to (DST-X DST-Y) of the DST-WIDTH x DST-HEIGHT
+buffer DST. Signals an error when a row starts outside either buffer
+or runs past its right edge."
+  (assert (and (<= (+ dst-x width) dst-width) (<= (+ src-x width) src-width)))
+  (dotimes (row rows)
+    (let ((to (surface-index dst-width dst-height dst-x (+ dst-y row)))
+          (from (surface-index src-width src-height src-x (+ src-y row))))
+      (assert (and to from))
+      (cffi:foreign-funcall "memcpy"
+                            :pointer (cffi:inc-pointer dst (* 4 to))
+                            :pointer (cffi:inc-pointer src (* 4 from))
+                            :unsigned-long (* 4 width)
+                            :pointer))))
 
 (defvar *bar-render-lock* (bt:make-lock "bar-render")
   "Serializes bar rendering. Two threads call bar-render: the main
@@ -1196,7 +1516,9 @@ output width)."
 ;;; --- Shm buffer management ---
 
 (defun bar-destroy-shm (state)
-  "Release the bar's shared memory resources."
+  "Release the bar's shared memory resources and its cached static
+layers."
+  (bar-free-static state)
   (when (gethash :wl-buffer state)
     (wl:wl-buffer.destroy (gethash :wl-buffer state)))
   (when (gethash :wl-pool state)
@@ -1299,18 +1621,34 @@ Return T, or NIL when the shm file or mapping cannot be created."
                (wl:wl-registry.bind registry name iface-class
                                     (min version 5))))))))
 
+(defun bar-set-input-region (ostate)
+  "Limit the pointer input of OSTATE's surface to the bar body: the
+:width x :height surface less :pad on every side, so pointer input
+over the padding passes to the surface below. Takes effect on the
+surface's next commit."
+  (let* ((pad (gethash :pad ostate 0))
+         (region (wl:wl-compositor.create-region
+                  (gethash :compositor ostate))))
+    (wl:wl-region.add region pad pad
+                      (- (gethash :width ostate) (* 2 pad))
+                      (- (gethash :height ostate) (* 2 pad)))
+    (wl:wl-surface.set-input-region (gethash :surface ostate) region)
+    (wl:wl-region.destroy region)))
+
 (defun bar-layer-surface-handler (state layer-surface event-name args)
   "Handle events on the bar's layer surface."
   (case event-name
     (:configure
      (destructuring-bind (serial width height) args
        (let ((w (if (plusp width) width 0))
-             (h (config-getf '(:bar) :height :default 28)))
+             (h (+ (config-getf '(:bar) :height :default 28)
+                   (* 2 (gethash :pad state 0)))))
          (setf (gethash :width state) w
                (gethash :height state) h)
          (rwm:zwlr-layer-surface-v1.ack-configure layer-surface serial)
          (when (plusp w)
            (bar-ensure-shm state)
+           (bar-set-input-region state)
            (bar-render state)
            (setf (gethash :mapped state) t)))))
     (:closed
@@ -1480,6 +1818,11 @@ here, the prompt surfaces live there)."
       (command
        (bar-run-command command)))))
 
+(defun bar-body-x (ostate x)
+  "Surface x X on OSTATE's bar as a body x, the coordinate the
+hitboxes use: rounded, less the surface padding."
+  (- (round x) (if ostate (gethash :pad ostate 0) 0)))
+
 (defun bar-pointer-event (event-name args)
   "Handle wl_pointer events on the bar surface."
   (handler-case
@@ -1492,7 +1835,7 @@ here, the prompt surfaces live there)."
                 (x (second a)))
            (setf *bar-pointer-ostate*
                    (gethash surface *bar-surface-states*)
-                 *bar-pointer-x* (and x (round x)))))
+                 *bar-pointer-x* (and x (bar-body-x *bar-pointer-ostate* x)))))
         (:leave
          (destructuring-bind (surface) args
            (declare (ignore surface))
@@ -1501,7 +1844,7 @@ here, the prompt surfaces live there)."
         (:motion
          (destructuring-bind (time x y) args
            (declare (ignore time y))
-           (setf *bar-pointer-x* (round x))))
+           (setf *bar-pointer-x* (bar-body-x *bar-pointer-ostate* x))))
         (:button
          (destructuring-bind (serial time button state) args
            (declare (ignore serial time))
@@ -1547,11 +1890,14 @@ here, the prompt surfaces live there)."
             (wl:wl-proxy-hooks seat)))))
 
 (defun bar-open-surface (state output)
-  "Create the bar's layer surface on OUTPUT: anchored to the top,
-inset by (:bar :margin), with an exclusive zone of twice the margin
-plus the height. The compositor's configure event maps it. Per
-output: its own state hash (surface, shm buffer, hitboxes),
-registered in *bar-output-states* / *bar-surface-states*."
+  "Create the bar's layer surface on OUTPUT, anchored to the top. The
+bar body sits (:bar :margin) px from the output's top, left, and right
+edges. The surface is the body padded by bar-glow-pad on every side,
+with the margins and exclusive zone of bar-surface-geometry; unpadded,
+those are the margin and twice the margin plus the height. The
+compositor's configure event maps it. Per output: its own state hash
+(surface, shm buffer, hitboxes), registered in *bar-output-states* and
+*bar-surface-states*."
   (let* ((ostate (make-hash-table))
          (surface (wl:wl-compositor.create-surface
                     (gethash :compositor state)))
@@ -1560,12 +1906,15 @@ registered in *bar-output-states* / *bar-surface-states*."
              (gethash :layer-shell state) surface
              output :top "rhizome-bar"))
          (margin (config-getf '(:bar) :margin :default 8))
-         (height (config-getf '(:bar) :height :default 28)))
+         (height (config-getf '(:bar) :height :default 28))
+         (pad (bar-glow-pad)))
     (setf (gethash :output ostate) output
           (gethash :registry-name ostate)
           (gethash output *bar-output-registry-names*)
           (gethash :shm ostate) (gethash :shm state)
-          (gethash :height ostate) height
+          (gethash :compositor ostate) (gethash :compositor state)
+          (gethash :pad ostate) pad
+          (gethash :height ostate) (+ height (* 2 pad))
           (gethash :surface ostate) surface
           (gethash :layer-surface ostate) layer-surface)
     (setf (gethash output *bar-output-states*) ostate
@@ -1575,11 +1924,12 @@ registered in *bar-output-states* / *bar-surface-states*."
                                        event-name args))
           (wl:wl-proxy-hooks layer-surface))
     (rwm:zwlr-layer-surface-v1.set-anchor layer-surface '(:top :left :right))
-    (rwm:zwlr-layer-surface-v1.set-margin layer-surface margin margin 0 margin)
-    (rwm:zwlr-layer-surface-v1.set-exclusive-zone layer-surface
-                                                  (+ (* 2 margin) height))
-    (rwm:zwlr-layer-surface-v1.set-keyboard-interactivity layer-surface :none)
-    (rwm:zwlr-layer-surface-v1.set-size layer-surface 0 height)
+    (multiple-value-bind (side surface-height zone)
+        (bar-surface-geometry height margin pad)
+      (rwm:zwlr-layer-surface-v1.set-margin layer-surface side side 0 side)
+      (rwm:zwlr-layer-surface-v1.set-exclusive-zone layer-surface zone)
+      (rwm:zwlr-layer-surface-v1.set-keyboard-interactivity layer-surface :none)
+      (rwm:zwlr-layer-surface-v1.set-size layer-surface 0 surface-height))
     (wl:wl-surface.commit surface)
     ostate))
 
