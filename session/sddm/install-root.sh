@@ -1,7 +1,14 @@
 #!/bin/bash
 # Privileged setup (Omarchy only): run as root (sudo/pkexec). Installs
-# the session picker so SDDM lets you choose between Hyprland and
-# Rhizome at login.
+# the SDDM session registration (theme, wayland-sessions entry) and a
+# global un-brick command (rhizome-restore-greetd).
+#
+# WARNING: this registers sessions for SDDM but does NOT make SDDM the
+# display manager — and it must stay that way. On Omarchy >= 4.6 the
+# boot chain (splash -> splash-hold handing the card to greetd's
+# compositor on VT 1) assumes greetd; enabling SDDM black-screens boot
+# (2026-12-11, recovered from a snapshot). Until Omarchy's login offers
+# a session picker, start Rhizome from a TTY: ~/.local/bin/rhizome-session.
 #
 # Non-Omarchy users: skip this file. Register your display manager's
 # own session entry instead — the Exec line is just
@@ -43,5 +50,27 @@ sed "s|__HOME__|$USER_HOME|g" "$STAGING/rhizome.desktop" \
 # 5. Point SDDM at the new theme (overrides 10-theme.conf / 99-omarchy-login.conf)
 cp "$STAGING/99-theme-sessions.conf" /etc/sddm.conf.d/99-theme-sessions.conf
 
+# 6. Install a global un-brick command so a SDDM-enabling mishap can be
+#    repaired from anywhere (even a TTY on a black-screened boot), not
+#    just from a checkout of this repo. A self-sufficient copy of this
+#    directory goes to /usr/local/share; re-running install-root.sh
+#    refreshes it. Skipped when run from that copy itself — rm -rf'ing
+#    the directory the running script lives in would be self-destruction.
+if ! [ "$STAGING" -ef /usr/local/share/rhizome/sddm ]; then
+  rm -rf /usr/local/share/rhizome/sddm
+  mkdir -p /usr/local/share/rhizome
+  cp -r "$STAGING" /usr/local/share/rhizome/sddm
+fi
+cat > /usr/local/bin/rhizome-restore-greetd <<'WRAP'
+#!/bin/bash
+# Put Omarchy's own login (greetd) back as the display manager — the
+# un-brick for a boot where SDDM got enabled. Run with sudo:
+#   sudo rhizome-restore-greetd
+exec bash /usr/local/share/rhizome/sddm/restore-greetd.sh "$@"
+WRAP
+rm -f /usr/local/bin/rhizome-restore-sddm
+chmod 755 /usr/local/bin/rhizome-restore-greetd
+
 echo
-echo "Done. Next boot: kernel selection -> SDDM greeter -> pick Hyprland or Rhizome (river)."
+echo "Done. SDDM registration installed (dormant while greetd runs)."
+echo "If SDDM ever gets enabled and boot black-screens: sudo rhizome-restore-greetd"
