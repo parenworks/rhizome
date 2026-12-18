@@ -419,7 +419,8 @@ the remaining steps still run."
 
   ;; Mouse focus policy: under :sloppy the window the pointer crossed
   ;; into takes keyboard focus (seat.lisp)
-  (pointer-focus-manage-pass)
+  (with-sequence-step ("manage" "pointer-focus-manage-pass")
+    (pointer-focus-manage-pass))
 
   ;; Focus requests queued by keybindings/interactions: focus_window
   ;; is manage-state, only legal inside a sequence

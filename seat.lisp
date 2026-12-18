@@ -345,6 +345,7 @@ predate the change."
 
     (:removed
      (format t "~&; Rhizome: seat removed~%")
+     (remhash seat *pointer-focus-state*)
      (remhash (seat-proxy seat) *seats*))
 
     (t

@@ -22,6 +22,7 @@
     ;; Each step records its name, and signals when it is the failing one
     (dolist (step '(install-keybindings-if-needed
                     enable-pointer-bindings-if-needed
+                    pointer-focus-manage-pass
                     flush-focus-requests
                     sync-window-decorations
                     apply-layout-for-output
@@ -88,7 +89,7 @@
       (ok "a normal manage pass runs its steps in order, then finishes"
           (trace-of)
           '(install-keybindings-if-needed enable-pointer-bindings-if-needed
-            flush-focus-requests sync-window-decorations
+            pointer-focus-manage-pass flush-focus-requests sync-window-decorations
             apply-layout-for-output float-op-manage-pass
             flush-fullscreen-requests update-wm-snapshot manage-finish))
       (ok "a normal manage pass waits for render"
@@ -100,6 +101,14 @@
           *sequence-state* :idle)
 
       ;; --- Block 2: a manage step signals an error ---
+
+      (reset :fail-step 'pointer-focus-manage-pass)
+      (destructuring-bind (escaped log) (run-pass #'handle-manage-start)
+        (ok "a pointer focus error stays inside the pass" escaped nil)
+        (ok "pointer focus failures are named"
+            (and (search "pointer-focus-manage-pass" log) t) t)
+        (ok "queued focus still flushes" (sent 'flush-focus-requests) 1)
+        (ok "pointer focus errors do not strand river" (sent 'manage-finish) 1))
 
       (reset :fail-step 'flush-focus-requests)
       (destructuring-bind (escaped log) (run-pass #'handle-manage-start)
@@ -114,7 +123,7 @@
         (ok "the manage steps after the failed one still run"
             (trace-of)
             '(install-keybindings-if-needed enable-pointer-bindings-if-needed
-              flush-focus-requests sync-window-decorations
+              pointer-focus-manage-pass flush-focus-requests sync-window-decorations
               apply-layout-for-output float-op-manage-pass
               flush-fullscreen-requests update-wm-snapshot manage-finish)))
 

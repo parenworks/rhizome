@@ -312,7 +312,10 @@
           (ok (format nil "~(~A~): clearing focus leaves no float raised" p)
               (float-order) (unraised-order)))
 
-        (policy :click)))
+        (policy :click)
+        (event :removed)
+        (ok "a removed seat releases its pointer history"
+            (gethash seat *pointer-focus-state*) nil)))
 
     (format t "~&=== ~A passed, ~A failed ===~%" pass fail)
     (unless (zerop fail) (uiop:quit 1))))
