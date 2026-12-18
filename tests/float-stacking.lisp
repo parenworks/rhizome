@@ -57,6 +57,7 @@
         *output-workspace* (make-hash-table)
         *window-workspace* (make-hash-table)
         *minimized-windows* (make-hash-table)
+        *raised-window* nil
         *render-list* nil))
 
 (defun mk-out (proxy)
@@ -109,7 +110,7 @@
         (above-all-p :fs-float '(:fs-left :fs-top-right :fs-bottom-right))
         t)))
 
-(defun check-focused-float-on-top ()
+(defun check-raised-float-on-top ()
   (fresh)
   (let* ((out (mk-out :fs-out))
          (tile (mk-win :fs-tile out))
@@ -117,9 +118,10 @@
          (b (mk-win :fs-b out :float t)))
     (declare (ignore b))
     (setf *render-list* '(:fs-a :fs-b :fs-tile)
-          (window-focused-p a) t)
+          (window-focused-p a) t
+          *raised-window* a)
     (float-render-decisions out (list tile))
-    (ok "the focused float stacks above the other floats and the tiles"
+    (ok "the raised float stacks above the other floats and the tiles"
         (above-all-p :fs-a '(:fs-b :fs-tile))
         t)
     (ok "every float stacks above the tiles"
@@ -127,7 +129,7 @@
         t)))
 
 (dolist (check '(check-float-above-every-tile
-                 check-focused-float-on-top))
+                 check-raised-float-on-top))
   (handler-case (funcall check)
     (error (e)
       (ok (format nil "~(~A~) runs without error" check)

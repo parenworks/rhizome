@@ -339,7 +339,38 @@
           (pointer-at apple)
           (try "with nothing ever focused, the pointer's output is current"
                (lambda () (name (current-output)))
-               :apple))))
+               :apple)
+
+          ;; --- Sloppy focus ---
+
+          (scene)
+          (let ((browser (gethash :browser *windows*))
+                (*config* (merge-plist *config*
+                                       '(:pointer (:focus-policy :sloppy)))))
+            (setf (gethash seat *pointer-focus-state*) nil)
+            (pointer-focus-manage-pass)
+            (pointer-focus-put seat :entered browser)
+            (pointer-focus-put seat :crossed t)
+            (setf (seat-pointer-x seat) 400)
+            (pointer-focus-manage-pass)
+            (try "sloppy focus on the Samsung makes the Samsung current"
+                 (lambda () (list (eq (focused-window) browser)
+                                  (name (current-output))))
+                 '(t :samsung))
+            ;; Keyboard focus moves from the browser into the Apple's
+            ;; empty frame; the pointer then moves inside the browser
+            ;; and crosses onto the Apple, entering no window
+            (focus-empty-frame)
+            (pointer-focus-manage-pass)
+            (setf (seat-pointer-x seat) 500)
+            (pointer-focus-manage-pass)
+            (pointer-focus-put seat :entered nil)
+            (pointer-focus-put seat :crossed t)
+            (setf (seat-pointer-x seat) 2400)
+            (pointer-focus-manage-pass)
+            (try "with sloppy focus, pointer motion that enters no window leaves an empty focused frame's output current"
+                 (lambda () (list (focused-window) (name (current-output))))
+                 '(nil :apple))))))
 
     (format t "~&=== ~A passed, ~A failed ===~%" pass fail)
     (unless (zerop fail) (uiop:quit 1))))
