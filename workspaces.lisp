@@ -176,7 +176,7 @@ seat focused on a window of OUTPUT has its focus cleared."
                    *workspace-last-focus*)
           win))
   ;; Moving a minimized window restores it
-  (setf (window-minimized-p win) nil)
+  (restore-window win)
   (format t "~&; Rhizome: moved window to workspace ~D~%" workspace)
   (when output
     (switch-workspace workspace output)))
@@ -355,7 +355,7 @@ joins that workspace's frame tree hidden and focus stays put;
             (when out
               (setf (window-output win) out))
             (assign-window-workspace win workspace)
-            (setf (window-minimized-p win) nil)
+            (restore-window win)
             (when (and out
                        (not follow)
                        (not (eql workspace (current-workspace out))))
@@ -492,7 +492,7 @@ takeover/relogin clustering bug."
             (assign-window-workspace
               win (fit-saved-workspace (getf state :workspace)
                                        (or output (first (all-outputs))))))
-          (setf (window-minimized-p win) nil))
+          (restore-window win))
         (request-manage-dirty)
         (format t "~&; Rhizome: restored placement for ~A (workspace ~A)~%"
                 (window-identifier win) (getf state :workspace))))))

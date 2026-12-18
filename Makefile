@@ -16,6 +16,7 @@ TYPST     ?= typst
 HOME_DIR  ?= $(HOME)
 
 SUITES    := animations decorations surface window-rules window-rules-reload floating frame-pruning \
+             scratchpads \
              unfloat-placement \
              placement-policy split-focus grow-frame focus-on-close float-centring dialog-placement \
              focus-after-capture layer-focus workspace-focus \
