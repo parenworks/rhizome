@@ -7,8 +7,7 @@
 
 (ql:quickload :rhizome)
 ;; load the module the same way a config file does
-(let ((*package* (find-package :cl-user))
-      (*module-directory*
+(let ((rhizome::*module-directory*
         (make-pathname
           :directory (append (pathname-directory
                                (asdf:system-source-directory :rhizome))
