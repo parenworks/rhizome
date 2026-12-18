@@ -405,6 +405,22 @@ stubbed river requests. Run with:
   but steadily, even 16 KiB at a time, keeps its connection and gets
   every reply. Every drop for a deadline or the output cap writes one
   log line naming its reason.
+- `stall-watchdog.lisp` - a main-loop pass longer than
+  `(:debug :stall-ms)` logs one `[stall]` report: a start line with
+  its start time, the main thread's backtrace naming the stalled
+  function, and an end line with its length. A main thread blocked in
+  its idle wait while input is pending gets the same report under its
+  own start and end lines. An idle wait with no input pending, a
+  normal loop, and `:stall-ms nil` log nothing; a malformed
+  `(:debug ...)` logs one line; a late watchdog wake logs one line.
+  The backtrace capture decompresses no debug info on the stalled
+  thread, with the caches emptied first, and leaves a blocking read,
+  poll, sleep, and Wayland read to complete with the right result.
+  With interrupts disabled the backtrace is reported unavailable; a
+  stall that ends during the wait says so; a stall no check caught
+  over the threshold gets one line. Two watched loops keep their own
+  watches, and a watchdog that fails to start leaves the loop running.
+  `run` marks its passes and waits only through the marked wait.
 - `example-config.lisp` - examples/config.lisp loads without
   signalling, the values it marks as defaults are the defaults, and
   every `rhizome-cmd` command it names exists.

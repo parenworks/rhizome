@@ -578,20 +578,34 @@ SECONDS pass. Return true when FD became ready, NIL on timeout. An
 invalid FD waits out the full SECONDS."
   (and (sb-sys:wait-until-fd-usable fd :input seconds nil) t))
 
+(defun display-socket-fd (display)
+  "Return DISPLAY's compositor socket fd, or NIL when DISPLAY has none.
+Read it through wayflan internals (%WL-DISPLAY-SOCKET and the wire
+%FD)."
+  (let ((fd (and (typep display 'wl:wl-display)
+                 (ignore-errors
+                  (slot-value
+                   (xyz.shunter.wayflan.client::%wl-display-socket display)
+                   'xyz.shunter.wayflan.wire::%fd)))))
+    (and (integerp fd) fd)))
+
 (defun wait-for-display-input (display seconds)
   "Block until DISPLAY's compositor socket is readable, at end-of-file,
 or hung up, or until SECONDS pass. Return true when the socket became
 ready, NIL on timeout. With no socket on DISPLAY, sleep SECONDS and
 return NIL. Callers keep SECONDS short: the main loop also drains
 queues that nothing wakes it for."
-  (let ((fd (and (typep display 'wl:wl-display)
-                 (ignore-errors
-                  (slot-value
-                   (xyz.shunter.wayflan.client::%wl-display-socket display)
-                   'xyz.shunter.wayflan.wire::%fd)))))
-    (if (integerp fd)
+  (let ((fd (display-socket-fd display)))
+    (if fd
         (wait-for-fd-input fd seconds)
         (progn (sleep seconds) nil))))
+
+(defun loop-idle-wait (display seconds)
+  "Mark the main loop idle, then wait as WAIT-FOR-DISPLAY-INPUT does
+and return its value. The main loop waits only through this, so the
+stall watchdog never counts a wait as a stall."
+  (note-loop-idle)
+  (wait-for-display-input display seconds))
 
 (defun run ()
   "Start the rhizome window manager. Connects to the running river compositor."
@@ -735,53 +749,60 @@ queues that nothing wakes it for."
       (start-slynk)
 
       ;; Main event loop: poll the compositor socket and drain the IPC
-      ;; queue so IPC commands execute on this (main) thread
-      (unwind-protect
-           (loop with frame-start = nil
-                 while *running* do
-             (handler-case
-                 (when (wl:wl-display-listen display)
-                   (wl:wl-display-dispatch-event display))
-               (error (e)
-                 ;; Events for proxies destroyed with their output arrive
-                 ;; in a late stream after an unplug; each is CONSUMED
-                 ;; (the message is read before the proxy lookup fails),
-                 ;; so the loop stays healthy. Log the first, then stay
-                 ;; quiet about the class.
-                 (unless (and *dispatch-error-logged-p*
-                              (search "WL-DESTROYED-PROXY"
-                                      (princ-to-string e)))
-                   (setf *dispatch-error-logged-p* t)
-                   (format t "~&; Rhizome: error in event dispatch: ~A~%" e))))
-             ;; River gone: stop, or the loop sleeps on a dead socket
-             (when (display-connection-lost-p display)
-               (format t "~&; Rhizome: compositor connection lost~%")
-               (return))
-             (ipc-drain)
-             (message-drain)
-             (prompt-drain)
-             (prefix-drain)
-             (takeover-wait-drain)
-             (if (and *wm-proxy* (animations-running-p))
-                 ;; Animating: start a frame at most once per
-                 ;; interval, measured from the previous frame's
-                 ;; start; until then, serve input from the socket
-                 (let* ((now (get-internal-real-time))
-                        (wait (animation-frame-wait frame-start now
-                                                    *pending-manage*)))
-                   (cond ((null wait)
-                          (setf frame-start now)
-                          (animation-drain))
-                         ((not (wl:wl-display-listen display))
-                          (wait-for-display-input display wait))))
-                 (unless (wl:wl-display-listen display)
-                   (wait-for-display-input display 0.05))))
-        (format t "~&; Rhizome: shutting down~%")
-        ;; A detach hands the bar to the successor; everything else
-        ;; stops it with the WM
-        (unless *bar-handover-p*
-          (stop-bar))
-        (stop-ipc-server))))
+      ;; queue so IPC commands execute on this (main) thread. Each pass
+      ;; is a busy span for the stall watchdog until LOOP-IDLE-WAIT; a
+      ;; watchdog that fails to start leaves the loop unwatched.
+      (let* ((stall-watch (try-start-stall-watchdog
+                           :fd (display-socket-fd display)))
+             (*loop-watch* stall-watch))
+        (unwind-protect
+             (loop with frame-start = nil
+                   while *running* do
+               (note-loop-busy)
+               (handler-case
+                   (when (wl:wl-display-listen display)
+                     (wl:wl-display-dispatch-event display))
+                 (error (e)
+                   ;; Events for proxies destroyed with their output arrive
+                   ;; in a late stream after an unplug; each is CONSUMED
+                   ;; (the message is read before the proxy lookup fails),
+                   ;; so the loop stays healthy. Log the first, then stay
+                   ;; quiet about the class.
+                   (unless (and *dispatch-error-logged-p*
+                                (search "WL-DESTROYED-PROXY"
+                                        (princ-to-string e)))
+                     (setf *dispatch-error-logged-p* t)
+                     (format t "~&; Rhizome: error in event dispatch: ~A~%" e))))
+               ;; River gone: stop, or the loop sleeps on a dead socket
+               (when (display-connection-lost-p display)
+                 (format t "~&; Rhizome: compositor connection lost~%")
+                 (return))
+               (ipc-drain)
+               (message-drain)
+               (prompt-drain)
+               (prefix-drain)
+               (takeover-wait-drain)
+               (if (and *wm-proxy* (animations-running-p))
+                   ;; Animating: start a frame at most once per
+                   ;; interval, measured from the previous frame's
+                   ;; start; until then, serve input from the socket
+                   (let* ((now (get-internal-real-time))
+                          (wait (animation-frame-wait frame-start now
+                                                      *pending-manage*)))
+                     (cond ((null wait)
+                            (setf frame-start now)
+                            (animation-drain))
+                           ((not (wl:wl-display-listen display))
+                            (loop-idle-wait display wait))))
+                   (unless (wl:wl-display-listen display)
+                     (loop-idle-wait display 0.05))))
+          (stop-stall-watchdog stall-watch)
+          (format t "~&; Rhizome: shutting down~%")
+          ;; A detach hands the bar to the successor; everything else
+          ;; stops it with the WM
+          (unless *bar-handover-p*
+            (stop-bar))
+          (stop-ipc-server)))))
 
   (setf *display* nil
         *wm-proxy* nil))
