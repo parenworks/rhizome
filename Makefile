@@ -38,6 +38,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              ipc-client-lifecycle ipc-slow-client ipc-client-idle \
              compositor-loss launch-directory bar-launch-core \
              multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline titlebars xdg-paths bar-system-modules fselect colon-command \
+             frame-outline-gating \
              keyboard-output \
              workspace-number-output \
              display-layout connector-match layout-move-workspaces \

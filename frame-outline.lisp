@@ -24,15 +24,19 @@
 ;;;
 ;;; Settings, under :theme:
 ;;;   :frame-outline        "#rrggbb", T (the :focused-border colour,
-;;;                         the default), or NIL (off)
+;;;                         the default), or NIL (turns off both rings)
 ;;;   :frame-outline-empty  "#rrggbb" for a focused frame that shows
 ;;;                         no window (default "#ff9e64"), or NIL (the
 ;;;                         :frame-outline colour)
-;;;   :frame-outline-width  ring width in px (default 2; 0 is off)
+;;;   :frame-outline-width  ring width in px for a focused frame that
+;;;                         shows a window (default 2). A value that
+;;;                         is not a positive integer, such as 0 or
+;;;                         NIL, turns that ring off.
 ;;;   :frame-outline-empty-width
 ;;;                         ring width in px for a focused frame that
-;;;                         shows no window (default 1), or NIL (the
-;;;                         :frame-outline-width)
+;;;                         shows no window (default 1; 0 turns that
+;;;                         ring off). NIL, a negative integer, or a
+;;;                         non-integer uses :frame-outline-width.
 
 (in-package #:rhizome)
 
@@ -45,25 +49,29 @@
 
 (defun frame-outline-style (&optional empty-p)
   "The ring colour and width as (VALUES R G B WIDTH), or NIL when the
-outline is off. EMPTY-P selects (:theme :frame-outline-empty) when it
-is a colour, and (:theme :frame-outline-empty-width) when it is a
-positive integer; otherwise, and for an occupied frame, the colour is
-:frame-outline's and the width :frame-outline-width."
-  (let ((colour (config-getf '(:theme) :frame-outline :default t))
-        (empty (config-getf '(:theme) :frame-outline-empty
-                            :default "#ff9e64"))
-        (width (config-getf '(:theme) :frame-outline-width :default 2))
-        (empty-width (config-getf '(:theme) :frame-outline-empty-width
-                                  :default 1)))
-    (when (and colour (integerp width) (plusp width))
+ring is off. EMPTY-P true selects the ring for a frame that shows no
+window; NIL selects the ring for a frame that shows one.
+The colour is (:theme :frame-outline-empty) when EMPTY-P is true and
+that setting is a colour string, otherwise :frame-outline's.
+WIDTH follows the :frame-outline-width and :frame-outline-empty-width
+rules in the header comment. A width that is not a positive integer
+turns the ring off; (:theme :frame-outline) NIL turns both off."
+  (let* ((colour (config-getf '(:theme) :frame-outline :default t))
+         (empty (config-getf '(:theme) :frame-outline-empty
+                             :default "#ff9e64"))
+         (width (config-getf '(:theme) :frame-outline-width :default 2))
+         (empty-width (config-getf '(:theme) :frame-outline-empty-width
+                                   :default 1))
+         (ring-width (if (and empty-p (integerp empty-width)
+                              (not (minusp empty-width)))
+                         empty-width
+                         width)))
+    (when (and colour (integerp ring-width) (plusp ring-width))
       (multiple-value-bind (r g b)
           (cond ((and empty-p (stringp empty)) (parse-hex-color empty))
                 ((stringp colour) (parse-hex-color colour))
                 (t (theme-border-rgb t)))
-        (values r g b
-                (if (and empty-p (integerp empty-width) (plusp empty-width))
-                    empty-width
-                    width))))))
+        (values r g b ring-width)))))
 
 ;;; --- Target ---
 
@@ -89,15 +97,17 @@ fullscreen window."
             (windows-on-workspace output workspace))))
 
 (defun frame-outline-target ()
-  "Where the outline goes: (VALUES OUTPUT FRAME X Y W H), the frame in
-global coordinates, or NIL when no outline shows."
+  "Where the ring goes: (VALUES OUTPUT FRAME X Y W H), the frame in
+global coordinates, or NIL when there is no frame to outline or the
+ring for that frame (empty or showing a window) is off."
   (let ((output (frame-outline-output)))
-    (when (and output (frame-outline-style))
+    (when output
       (let ((workspace (current-workspace output)))
         (unless (frame-outline-hidden-p output workspace)
           (let ((frame (current-frame-for output workspace)))
             (when (and (plusp (frame-width frame))
-                       (plusp (frame-height frame)))
+                       (plusp (frame-height frame))
+                       (frame-outline-style (frame-outline-empty-p frame)))
               (values output frame
                       (+ (output-x output) (frame-x frame))
                       (+ (output-y output) (frame-y frame)
