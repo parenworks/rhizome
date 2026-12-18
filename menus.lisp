@@ -72,12 +72,15 @@
       (loop with out = (or (and win (window-output win)) (first (all-outputs)))
             for n from 1 to (workspace-count out)
             unless (eql n cur)
-              collect (cons (format nil "Move to workspace ~A"
-                                    (workspace-label out n))
-                            (lambda (w)
-                              (assign-window-workspace w n)
-                              (restore-window w)
-                              (request-manage-dirty)))))))
+              ;; LOOP reuses one binding of N across iterations;
+              ;; each closure needs its own
+              collect (let ((n n))
+                        (cons (format nil "Move to workspace ~A"
+                                      (workspace-label out n))
+                              (lambda (w)
+                                (assign-window-workspace w n)
+                                (restore-window w)
+                                (request-manage-dirty))))))))
 
 ;;; --- Geometry helpers ---
 
@@ -258,10 +261,11 @@ motion (hover) and button (select) events."
                      ;; Left click: run the hovered item
                      (let ((idx *menu-hover*))
                        (if (and (>= idx 0) (< idx (length *menu-items*)))
-                           (let ((action (rest (nth idx *menu-items*))))
+                           (let ((action (rest (nth idx *menu-items*)))
+                                 (win *menu-window*))
                              (menu-close)
-                             (when action
-                               (funcall action *menu-window*)))
+                             (when (and action (or (null win) (window-alive-p win)))
+                               (funcall action win)))
                            (menu-close))))))
                 (t nil)))
             (wl:wl-proxy-hooks pointer))
@@ -362,9 +366,11 @@ the hover, Enter selects."
     (65293 ;; enter
      (let ((idx *menu-hover*))
        (when (and (>= idx 0) (< idx (length *menu-items*)))
-         (let ((action (rest (nth idx *menu-items*))))
+         (let ((action (rest (nth idx *menu-items*)))
+               (win *menu-window*))
            (menu-close)
-           (when action (funcall action *menu-window*))))
+           (when (and action (or (null win) (window-alive-p win)))
+             (funcall action win))))
        t))
     (t nil)))
 

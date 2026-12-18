@@ -268,6 +268,12 @@ stubbed river requests. Run with:
   run from the command palette or over IPC: the command's own message
   stays, a non-empty reply is shown when the command showed nothing,
   and an empty reply never replaces a message.
+- `window-menu-action.lisp` - a window-menu entry chosen with Enter or
+  with a left click runs on the window the menu was opened for, and
+  closing the menu still clears that window; the menu's Restore entry
+  restores a minimized window on both paths, and each Move to workspace
+  entry moves the window to the workspace it names. No action runs for a
+  window that closed while its menu was open.
 - `command-table.lisp` - a command defined from another package
   through the exported API runs through execute-command, the IPC
   dispatcher, and the command palette, and describe-command shows its
