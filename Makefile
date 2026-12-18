@@ -27,6 +27,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              takeover-float-position takeover-focus \
              takeover tray-menus display-brightness prompt-free-text palette-message pull-hidden \
              server-side-decorations client-fullscreen repl-server-config repl-server-port \
+             sequence-finish dispatch-error \
              theme-roles \
              keymap-layers key-sequences key-grabs key-names shm-buffers modules bar-adoption network-menu bt-module bar-reserved-per-output \
              module-sources output-rules-by-name output-hotplug find-output-pointer border-colours \
