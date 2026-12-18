@@ -192,6 +192,13 @@
            (lambda () (quietly #'display-apply-layout) (positions))
            '(("DVI-D-1" 0 0) ("HDMI-A-1" 1920 0)))
 
+      (reset '(("HDMI-A-1" :position (2147483647 0))
+               ("DVI-D-1" :position (-1920 0))))
+      (ghost)
+      (try "normalizing two valid positions cannot send an out-of-range coordinate"
+           (lambda () (quietly #'display-apply-layout) (sent-p))
+           nil)
+
       (reset '(("HDMI-A-1" :above "DVI-D-1") ("DVI-D-1" :primary t)))
       (ghost)
       (try "above uses the placed head's own height"

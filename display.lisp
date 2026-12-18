@@ -648,6 +648,12 @@ per problem found: an invalid option, or a spec skipped because
                                              :mode (getf state :current-mode)
                                              :scale (or (getf state :scale) 1)))))
               (incf x (third (state-rect state))))))
+        ;; Normalization, relative placement and moving unnamed heads can
+        ;; overflow even when each configured coordinate fits on the wire.
+        (dolist (item plan)
+          (unless (display-layout-position-p (list (getf item :x) (getf item :y)))
+            (return-from display-resolve-layout
+              (values nil (append notes (list "resolved position outside signed 32-bit range; keeping current layout"))))))
         (values plan notes)))))
 
 (defun display-layout-holds-p (plan)
