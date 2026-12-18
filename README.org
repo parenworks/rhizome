@@ -937,6 +937,45 @@ see the optional package list above. The user config file is
 =config.lisp= in the config directory; the bar process logs to
 =bar.log= in the cache directory (see [[Where rhizome keeps its files]]). MOD+B toggles the bar.
 
+*** Active screen
+
+With more than one output and =(:bar (:active-screen t))=, the bar of
+the output holding keyboard focus takes the active background and
+every other bar the inactive one, so the bars differ in lightness as
+well as hue. That bar also takes a 1.5 px outline in the
+=:bar-outline-active= colour, where every other rounded bar keeps its
+1 px =:bar-border= hairline, so the bars differ in shape too. An
+inactive bar with =:corner-radius 0= takes no outline. A focus change
+between outputs redraws the bars that gained and lost focus. Without
+the setting, or with one output, every bar takes the inactive
+background, and a rounded bar the hairline. The 2 px underline of
+=(:bar :active-underline)= is drawn on the focused output's bar only
+when =:active-screen= is off.
+
+The glow is opt-in: =(:bar (:active-glow t))= adds a soft glow in the
+outline colour under the lit bar. It is brightest just below the
+bar and fades out with no visible edge; at the sides and top a fainter
+glow reaches half as far. Below the bar it reaches =(:bar :active-glow-radius)= px: 8 by
+default, from 4 to 12, and never more than =(:bar :margin)= less 1,
+so it stays inside the space the bar reserves and never covers a
+window. A margin of 0 or 1 leaves
+no room for a glow. The bar stays where it is; its surface grows to
+hold the glow, and only the bar itself takes pointer input.
+
+#+begin_src lisp
+(rhizome:configure '(:bar (:active-screen t)))
+(rhizome:configure
+  '(:theme (:elements (:bar-background-active "#392e7a"      ; focused output's bar
+                       :bar-background-inactive "#1a1b26")))) ; other bars
+#+end_src
+
+Both backgrounds are theme elements, set under =(:theme (:elements
+...))= or in a theme file: =:bar-background-active= follows
+=:selection= and =:bar-background-inactive= follows =:bar-background=.
+The =tokyo-night= theme sets the active background to =#392e7a=,
+which keeps the bar foreground at 7:1 contrast or better on both
+backgrounds.
+
 ** Native application launcher (MOD+D)
 
 The launcher is a native Wayland layer-shell overlay — no external process like fzf or rofi needed. It uses =zwlr_layer_shell_v1= + =river_layer_shell_v1= to create a top-layer popup with exclusive keyboard interactivity.
@@ -997,7 +1036,8 @@ their own.
 | =:shadow=               | the base colour of a floating window's shadow   |
 
 =*theme-elements*= in =theme.lisp= lists the elements and what each
-derives from.
+derives from. =:screen-active-edge= follows =:border-focused=, and the
+active bar's outline, =:bar-outline-active=, follows it.
 
 Themes are files named =NAME.theme=. rhizome looks for them in
 =~/.config/rhizome/themes/= first, then in the =themes/= directory it

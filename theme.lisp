@@ -96,7 +96,11 @@
     (:menu-border :surface-border (:menus :border-color))
     (:menu-item :surface-foreground (:menus :item-color))
     (:menu-hover-background :selection (:menus :hover-background))
-    (:menu-hover-foreground :selection-foreground (:menus :hover-color)))
+    (:menu-hover-foreground :selection-foreground (:menus :hover-color))
+    (:bar-background-active :selection nil)
+    (:bar-background-inactive :bar-background nil)
+    (:screen-active-edge :border-focused nil)
+    (:bar-outline-active :screen-active-edge nil))
   "Every element as (ELEMENT SOURCE OLD-KEY). SOURCE is the role or
 element it derives from. OLD-KEY is the config path of the colour key
 the element replaces, still read for one release, or NIL.")

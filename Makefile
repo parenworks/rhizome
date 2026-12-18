@@ -20,6 +20,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              placement-policy split-focus grow-frame focus-on-close float-centring dialog-placement \
              focus-after-capture layer-focus workspace-focus \
              workspace-modes theming bar-guard bar-hide session-icons quickwins \
+             bar-pointer-routing bar-adoption-build bar-active-screen compile-clean rounded-surface \
              groups interactivity workspace-restore workspace-switch-away workspace-numbering \
              command-table \
              takeover-float-position takeover-focus \

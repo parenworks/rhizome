@@ -52,7 +52,10 @@
           ;; the fake pids have no /proc/PID/environ; the
           ;; display-aware adoption check always passes
           (symbol-function 'rhizome::bar-process-ours-p)
-          (lambda (pid) (declare (ignore pid)) t))
+          (lambda (pid) (declare (ignore pid)) t)
+          ;; nor a build file; each fake bar counts as this build
+          (symbol-function 'rhizome::bar-process-build)
+          (lambda (pid) (declare (ignore pid)) rhizome::*rhizome-build*))
     (let ((*wm-process-mode* t)
           (*bar-process-mode* nil)
           (*bar-process* nil)

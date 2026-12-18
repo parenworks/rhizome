@@ -276,6 +276,12 @@ stubbed river requests. Run with:
   the first is configured or during a resize (one surface, one
   buffer), and reopening an overlay over a state that still holds a
   buffer.
+- `rounded-surface.lisp` - the antialiased rounded-rectangle helpers:
+  the signed distance from a point inside, outside, and on the outline
+  of a rounded rect (corner arc included, radius clamped to half the
+  shorter side), edge coverage of 1, 0, and partial across an edge, a
+  corner pixel the arc crosses being partly covered, the premultiplied
+  pixel of a fill under a border, and the counter of distance calls.
 
 
 
@@ -289,6 +295,26 @@ stubbed river requests. Run with:
   and the handover flag. All subprocess calls stubbed.
 - `bt-module.lisp` - the bluetooth module: parse, placeholder-name
   filtering, the menu's noise gate (a MODULE, like network-menu).
+- `bar-adoption-build.lisp` - a WM adopts a surviving bar only when
+  the build the bar recorded in its per-pid file under
+  `XDG_RUNTIME_DIR` (or `/tmp` when that is unset) matches the WM's own
+  build, and an unknown build matches nothing. The WM that launches a
+  bar records the build under the new pid, so a successor adopts a bar
+  that is still loading. When no surviving bar of this display
+  matches, each one is stopped by pid, with one log line naming it and
+  saying whether it has another build or no readable build, and a
+  fresh bar is launched. A bar is of this display when its
+  `WAYLAND_DISPLAY` and the WM's resolve to one socket path, a
+  relative name under that process's own `XDG_RUNTIME_DIR`, and never
+  when its environment cannot be read; an environment holding bytes
+  that are not UTF-8 is still read. A bar of another display is never
+  touched, and no bar is stopped by name. stop-bar stops the adopted
+  bar by its pid, each bar stopped by pid loses its build file, and a
+  restart for changed settings logs no replacement for the bar it just
+  stopped. The build identity covers every source
+  component and changes with file contents. The build file is written
+  mode 0600, and forget-bar-build removes it. pgrep, kill, pkill, and
+  process launch are stubbed.
 - `network-menu.lisp` - the network configurator (a MODULE: the
   suite loads rhizome-net from the repo's modules/ directory the
   way a user loads it): nmcli terse-line
@@ -299,6 +325,34 @@ stubbed river requests. Run with:
   output: zone reported on A reserves on A, hidden on B reserves
   nothing on B, no reports fall back to config, and the no-argument
   form keeps any-output semantics.
+- `bar-pointer-routing.lisp` - with a bar on each of two outputs, a
+  left click acts on the clicked bar's own hitboxes: a workspace cell
+  switches that workspace on that bar's connector, a module runs its
+  `:on-click` command, and a click on a bar with no hitboxes, or on a
+  surface that is no bar's, runs nothing. The hover veil is drawn only
+  on the bar under the pointer, and moving to another bar over a module
+  of the same name redraws it there.
+- `bar-active-screen.lisp` - under `(:bar :active-screen t)` with two
+  outputs, the bar of the output holding keyboard focus takes the
+  `:bar-background-active` body and a 1.5 px `:bar-outline-active`
+  outline, with no underline strip, while the other bar takes the
+  inactive background and the 1 px `:bar-border` hairline. With
+  `(:bar :active-glow t)` as well, the focused bar takes a glow in its
+  padding. With the setting off, or with one output, every bar is
+  inactive. Also covers:
+  - the theme elements and the outline widths;
+  - the glow, off by default, and its falloff;
+  - the surface padding, which stays inside the band the bar reserves,
+    takes no pointer input, and leaves clicks and hover on the module
+    under the pointer;
+  - the unpadded surface requests and paint, which match the plain
+    rounded or full-strip bar;
+  - the underline strip, drawn on the focused bar with
+    `:active-screen` off;
+  - the cache of the static layers: an equal spec reuses the layers,
+    and a focus or glow strength change repaints them.
+
+  Surface requests and text drawing are stubbed.
 - `module-sources.lisp` - named sources own what they register: a
   module's keybindings and window rules survive reload-config (#25),
   the :config source is replaced wholesale by re-reading the file,
