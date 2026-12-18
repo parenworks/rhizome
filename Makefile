@@ -36,6 +36,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              multi-head output-focus ribbon-clip fullscreen-toggle frame-adoption bindings-overridable frame-outline titlebars xdg-paths bar-system-modules fselect colon-command \
              keyboard-output \
              workspace-number-output \
+             display-layout connector-match layout-move-workspaces \
              prefix-help-key \
              prefix-key-log \
              float-stacking \

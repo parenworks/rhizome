@@ -187,6 +187,15 @@ Returns (values value found-p)."
     ;; pointer jumps bother you. xcursor theme/size default to the
     ;; XCURSOR_THEME/XCURSOR_SIZE the session exports.
 
+    :displays (:layout ()
+               ;; Output positions, applied at startup, on hotplug,
+               ;; and on configure. Each spec's KEY matches a connector
+               ;; name or a description substring; :primary only anchors
+               ;; relative placement (river has no primary output):
+               ;; (("HDMI-A-1" :left-of "DVI-D-1") ("DVI-D-1" :primary t))
+               ;; (("HDMI-A-1" :position (0 0)) ("DVI-D-1" :position (1920 0)))
+               ;; Per head, also :mode "1920x1200@60" and :scale 1.5.
+               )
     :ipc (:enabled t
           ;; :client-idle-seconds sets how many seconds a client may
           ;; neither send nor read before it is dropped; unset uses
@@ -287,6 +296,10 @@ user config would otherwise spawn bars — see *bar-process-mode*)."
       (funcall (symbol-function 'font-apply-config)))
     (when (fboundp 'output-apply-config)
       (funcall (symbol-function 'output-apply-config)))
+    (when (fboundp 'display-apply-layout)
+      (handler-case (funcall (symbol-function 'display-apply-layout))
+        (error (e)
+          (format t "~&; Rhizome: display layout failed: ~A~%" e))))
     (when (fboundp 'reconcile-workspace-counts)
       (funcall (symbol-function 'reconcile-workspace-counts)))))
 

@@ -56,23 +56,38 @@ IPC hands handlers either form. No range check."
 ;;; --- Screens ---
 
 (defun output-head-name (output)
-  "The name of the enabled output-management head at OUTPUT's
-position, or NIL. NIL while OUTPUT's position or dimensions have not
-arrived: its defaults would match the head at 0,0."
+  "The name of the enabled output-management head showing OUTPUT, or
+NIL. A head shows OUTPUT when it sits at OUTPUT's position and, where
+both sizes are known, its logical size (see DISPLAY-LOGICAL-SIZE) is
+OUTPUT's size. NIL while OUTPUT's position or dimensions have not
+arrived: its defaults would match the head at 0,0.
+
+The size test covers a layout move in progress: river's output
+positions and the manager's head positions arrive separately, so for
+a moment two outputs of different sizes each sit at the other's head."
   (when (and output (null (output-geometry-pending output)))
-    (let ((head (find-if (lambda (state)
-                           (and (getf state :enabled)
-                                (equal (getf state :position)
-                                       (cons (output-x output)
-                                             (output-y output)))))
-                         (display-heads))))
-      (and head (getf head :name)))))
+    (let ((x (output-x output)) (y (output-y output))
+          (width (output-width output)) (height (output-height output)))
+      (flet ((shows-p (state)
+               (and (getf state :enabled)
+                    (equal (getf state :position) (cons x y))
+                    (multiple-value-bind (w h)
+                        (display-logical-size (getf state :current-mode)
+                                              (getf state :scale)
+                                              (getf state :transform))
+                      ;; 1 px of slack: the compositor may truncate a
+                      ;; fractional-scale size where this rounds
+                      (or (zerop w) (zerop width)
+                          (and (<= (abs (- w width)) 1)
+                               (<= (abs (- h height)) 1)))))))
+        (getf (find-if #'shows-p (display-heads)) :name)))))
 
 (defun output-connector-name (output)
   "OUTPUT's connector name (\"HDMI-A-1\"), or NIL. The name comes
 from OUTPUT-HEAD-NAME; the raw wl_output name is the fallback when no
-head matches (a WM without output management, offline tests - see
-display.lisp's original, #32)."
+head matches (a WM without output management, offline tests). The
+raw name is a registry global number: it changes across replug and
+river restarts, so it is a fallback only."
   (when output
     (or (output-head-name output)
         (let ((raw (output-wl-output-name output)))
@@ -235,11 +250,54 @@ number of windows moved. Saved state files are not rewritten."
       (request-manage-dirty))
     (length stray)))
 
-(defun reconcile-workspace-counts ()
+(defvar *workspace-counts-deferred* nil
+  "True when RECONCILE-WORKSPACE-COUNTS deferred a fit because an
+output's connector name was pending.")
+
+(defparameter *workspace-fit-wait-limit* 3
+  "Output manager done events a deferred workspace fit waits through
+for output names. At the last of them the fit runs anyway.")
+
+(defvar *workspace-fit-dones-waited* 0
+  "Done events seen while a workspace fit was deferred, counted since
+the last fit that ran.")
+
+(defun reconcile-workspace-counts (&key done)
   "Fit every output to its workspace count (see
-fit-output-to-workspace-count). Runs from apply-config."
-  (dolist (output (all-outputs))
-    (fit-output-to-workspace-count output)))
+fit-output-to-workspace-count). Runs from apply-config and, with DONE
+true, on the output manager's done event. While output-management
+heads are known and some output matches none of them
+(OUTPUT-NAMES-PENDING-P), defer instead: set
+*WORKSPACE-COUNTS-DEFERRED* and return NIL. An output moved by a
+layout into the place of one of a different size matches no head
+until both its new position and its head's arrive, and a fit in that
+gap would apply the global :count to a screen with its own. Each done
+event with names still missing counts; on the
+*WORKSPACE-FIT-WAIT-LIMIT*th, the third by default, the fit runs
+anyway and logs one line."
+  (let ((pending (and (display-heads) (output-names-pending-p))))
+    (when (and pending done)
+      (incf *workspace-fit-dones-waited*)
+      (when (>= *workspace-fit-dones-waited* *workspace-fit-wait-limit*)
+        (format t "~&; Rhizome: workspace fit stopped waiting for output names after ~D done events; ~D output~:P unnamed~%"
+                *workspace-fit-dones-waited*
+                (count-if-not #'output-head-name (all-outputs)))
+        (setf pending nil)))
+    (if pending
+        (progn (setf *workspace-counts-deferred* t)
+               nil)
+        (progn (setf *workspace-counts-deferred* nil
+                     *workspace-fit-dones-waited* 0)
+               (dolist (output (all-outputs))
+                 (fit-output-to-workspace-count output))
+               t))))
+
+(defun reconcile-deferred-workspace-counts ()
+  "Run a deferred RECONCILE-WORKSPACE-COUNTS once every output is
+named. Does nothing when no fit was deferred. Called when an output's
+position or dimensions arrive and when an output is removed."
+  (when *workspace-counts-deferred*
+    (reconcile-workspace-counts)))
 
 (defun fit-saved-workspace (workspace output &optional (log t))
   "WORKSPACE (1-based) from saved state, or OUTPUT's last workspace

@@ -96,6 +96,16 @@ and HEIGHT are defaults, not facts.")
           (error (e)
             (format t "~&; Rhizome: failed to register output with layer shell: ~A~%" e))))))
 
+(defun run-deferred-workspace-fit ()
+  "Run a workspace count fit deferred while connector names were
+pending (workspace-numbers.lisp, which loads later). Called when an
+output's position or dimensions arrive and when an output is removed.
+Errors are logged, not signalled."
+  (when (fboundp 'reconcile-deferred-workspace-counts)
+    (handler-case (funcall 'reconcile-deferred-workspace-counts)
+      (error (e)
+        (format t "~&; Rhizome: deferred workspace fit failed: ~A~%" e)))))
+
 (defun handle-output-event (output event-name &rest args)
   "Dispatch river_output_v1 events for OUTPUT."
   (case event-name
@@ -104,7 +114,8 @@ and HEIGHT are defaults, not facts.")
        (setf (output-x output) x
              (output-y output) y
              (output-geometry-pending output)
-             (remove :position (output-geometry-pending output)))))
+             (remove :position (output-geometry-pending output))))
+     (run-deferred-workspace-fit))
 
     (:capture-sessions
      ;; v5: active screen captures (screencasts, portals) on this
@@ -128,7 +139,8 @@ and HEIGHT are defaults, not facts.")
              (when *wm-proxy*
                (request-manage-dirty)))
          (error (e)
-           (format t "~&; Rhizome: error refitting frame trees: ~A~%" e)))))
+           (format t "~&; Rhizome: error refitting frame trees: ~A~%" e)))
+       (run-deferred-workspace-fit)))
 
     (:wl-output
      (destructuring-bind (name) args
@@ -153,6 +165,9 @@ and HEIGHT are defaults, not facts.")
                   (remhash key *frame-trees*)))
               *frame-trees*)
      (remhash (output-proxy output) *outputs*)
+     ;; A done that dropped this output's head may have deferred a
+     ;; fit; with the output gone the remaining names can settle
+     (run-deferred-workspace-fit)
      (bar-note-non-exclusive-area output nil)
      (when *wm-proxy*
        (request-manage-dirty)))

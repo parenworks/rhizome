@@ -868,6 +868,85 @@ global value:
                      :workspaces (:output-focus (7 :niri))))
 #+end_src
 
+*** Output layout
+
+River places outputs in its own order, which need not match the desk.
+=(:displays (:layout ...))= declares where each output sits. To place
+HDMI-A-1 to the left of DVI-D-1:
+
+#+begin_src lisp
+(rhizome:configure
+ '(:displays (:layout (("HDMI-A-1" :left-of "DVI-D-1")
+                       ("DVI-D-1" :primary t)))))
+#+end_src
+
+Each entry is a key followed by options:
+
+| Option                     | Effect                                                    |
+|----------------------------+-----------------------------------------------------------|
+| =:primary t=               | anchor relative placement at 0,0                          |
+| =:left-of KEY=             | place this output's right edge against KEY's left edge    |
+| =:right-of KEY=            | place this output's left edge against KEY's right edge    |
+| =:above KEY=, =:below KEY= | place it above or below KEY                               |
+| =:position (X Y)=          | an explicit position                                      |
+| =:mode "WxH@HZ"=           | a mode, such as ="1920x1200@60"=; the refresh is optional |
+| =:scale N=                 | a scale, such as =1.5=                                    |
+
+A key matches an output's connector name (=HDMI-A-1=), or failing that
+a part of its description. Both matches ignore case. Connector names
+are matched for every entry before any description, and the connector
+name in parentheses at the end of a description is not searched, so
+=DP-1= never matches eDP-1. A layout written
+for a docked laptop can therefore name the monitor (="DELL U2412M"=)
+rather than the port it is plugged into. Relative placement uses each
+output's current mode, or the =:mode= given, divided by its scale, and
+aligns top edges for left and right, left edges for above and below.
+A =:mode= refresh may carry decimals, such as ="1920x1080@59.94"=, and
+picks the mode whose refresh is closest, within 0.5 Hz. A scale is
+rounded down to a multiple of 1/256, the precision the compositor
+applies, so =1.2= is used as 307/256. A scale outside 1/256 to
+2147483647/256 after rounding, the range the compositor's fixed-point
+scale holds, or a position other than two 32-bit integers, is logged
+and ignored. Positions are then shifted so the smallest x and y are 0. An output
+placed against one the layout does not name is placed against that
+output's current position and is not shifted.
+
+"Primary" only names the anchor for relative placement. River has no
+primary output, and nothing else treats this output differently.
+
+Explicit positions work too:
+
+#+begin_src lisp
+(rhizome:configure
+ '(:displays (:layout (("HDMI-A-1" :position (0 0))
+                       ("DVI-D-1" :position (1920 0))))))
+#+end_src
+
+The layout is applied when rhizome starts, whenever an output is
+plugged in or removed, and on =configure= or a config reload. It is
+sent only when it differs from the current layout, and each layout sent
+logs one line, such as
+=; Rhizome: display layout applied: HDMI-A-1 0,0 DVI-D-1 1920,0=, or a
+line saying it was rejected or cancelled. A layout cancelled because
+the outputs changed is sent again, and an apply that arrives while an
+earlier layout awaits the compositor's answer is sent after that
+answer. An output the layout names that is absent is skipped, and its
+key is logged once:
+=; Rhizome: display layout: no head matches "HDMI-A-9"=. An entry left
+out for another reason is logged once too: its output or relation
+target is disabled, another entry already placed its output, its
+relation target is not placed, or its relations form a cycle. An
+output the layout does not name keeps its position unless a laid-out
+output, or an enabled output whose entry is left out, would overlap
+it. Such an output moves to the right of every other output,
+top-aligned with the laid-out ones, in connector order. An output the
+layout places another against is never moved.
+
+Run =display-layout= from the command palette, or
+=rhizome-cmd display-layout=, to apply the layout again after placing
+outputs by hand. It replies with =applied=, =already in place=, or the
+reason nothing was sent.
+
 ** Status bar
 
 A configurable status bar / mode-line, rendered in CL via layer-shell. Runs as
