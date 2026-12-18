@@ -12,26 +12,45 @@
 ;;; --- Config data structure helpers ---
 
 (defun config-plist-p (list)
-  "Whether LIST should be merged recursively as a config plist.
-Config plists have keywords at even positions and non-keyword values
-at odd positions. Module lists like (:layout :windows) have keywords in
-value position and are therefore replaced wholesale on override."
+  "True when LIST is a non-empty property list: even length, with a
+keyword at every key position. Values may be anything, keywords
+included."
   (and (listp list)
        (plusp (length list))
        (evenp (length list))
-       (every #'keywordp (loop for x on list by #'cddr collect (first x)))
-       (notany #'keywordp (loop for x on (rest list) by #'cddr collect (first x)))))
+       (every #'keywordp (loop for x on list by #'cddr collect (first x)))))
 
-(defun merge-plist (base override)
-  "Recursively merge OVERRIDE into BASE, returning a new plist.
-Plist values merge recursively; everything else is replaced."
+(defparameter *config-value-paths*
+  '((:bar :modules :left)
+    (:bar :modules :center)
+    (:bar :modules :right)
+    (:tiling :placement :new-window))
+  "Key paths in *CONFIG* whose list value replaces wholesale on override,
+whatever it holds: the bar module lists and the :new-window preference
+list.")
+
+(defun merge-plist (base override &optional path)
+  "Merge OVERRIDE into BASE key by key and return a new plist. BASE is
+not modified. PATH is BASE's key path from the root of *CONFIG*, NIL
+for *CONFIG* itself. A caller merging a plist that is not part of
+*CONFIG*, such as the theme roles, passes NIL and gets no value-path
+replacement.
+
+A key present on both sides merges recursively when both values are
+config plists (CONFIG-PLIST-P) and its path is not in
+*CONFIG-VALUE-PATHS*. Otherwise the OVERRIDE value replaces the BASE
+value. A list of plists, such as :window-rules, is never a config
+plist and also replaces."
   (loop with merged = (copy-list base)
         for (key value) on override by #'cddr
-        do (let ((existing (getf merged key)))
+        do (let ((existing (getf merged key))
+                 (here (append path (list key))))
              (setf (getf merged key)
                    (if (and (config-plist-p existing)
-                            (config-plist-p value))
-                       (merge-plist existing value)
+                            (config-plist-p value)
+                            (not (member here *config-value-paths*
+                                         :test #'equal)))
+                       (merge-plist existing value here)
                        value)))
         finally (return merged)))
 
