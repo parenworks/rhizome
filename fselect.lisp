@@ -166,10 +166,10 @@ any other key cancel. Every path ends the capture. Returns T."
 
 (defun fselect-message-rect (output)
   "The message window's box on OUTPUT as (VALUES X Y W H), in the
-coordinates of OUTPUT's frames: *message-width* by *message-height*,
-centred in the area below the bar, where river places the unanchored
-message layer surface."
-  (let ((w *message-width*)
+coordinates of OUTPUT's frames: the window's width on OUTPUT (see
+MESSAGE-WIDTH-FOR) by *message-height*, centred in the area below the
+bar, where river places the unanchored message layer surface."
+  (let ((w (message-width-for output))
         (h *message-height*))
     (values (floor (- (output-width output) w) 2)
             (floor (- (output-height output) (bar-reserved-height) h) 2)

@@ -84,11 +84,28 @@
     (message-drain)
     (ok "expired message hides" *message-state* nil)
 
-    ;; Fresh message does not hide
-    (setf *message-state* :fake
-          *message-expiry* (+ (get-universal-time) 100))
-    (message-drain)
-    (ok "unexpired message stays" *message-state* :fake)
+    ;; Fresh message does not hide, and it keeps its window when there
+    ;; is no output to move to: the drain runs the follow path with the
+    ;; Wayland globals bound
+    (let ((state (make-hash-table))
+          (created 0)
+          (create (symbol-function 'wl:wl-compositor.create-surface)))
+      (setf (symbol-function 'wl:wl-compositor.create-surface)
+            (lambda (&rest args)
+              (declare (ignore args))
+              (incf created)
+              :surface)
+            *message-state* state
+            *message-expiry* (+ (get-universal-time) 100))
+      (let ((*compositor* :compositor)
+            (*shm* :shm)
+            (*layer-shell* :layer-shell)
+            (*outputs* (make-hash-table)))
+        (message-drain))
+      (setf (symbol-function 'wl:wl-compositor.create-surface) create)
+      (ok "unexpired message stays"
+          (list (eq *message-state* state) created)
+          '(t 0)))
 
     ;; message formatting helper
     (ok "message formats"

@@ -149,7 +149,8 @@ Errors are caught and shown instead of killing the WM."
       (setf (gethash :surface state) surface)
       (let ((layer-surface
               (rwm:zwlr-layer-shell-v1.get-layer-surface
-                *layer-shell* surface nil :top "rhizome-eval")))
+                *layer-shell* surface (layer-surface-output)
+                :top "rhizome-eval")))
         (setf (gethash :layer-surface state) layer-surface)
         (push (lambda (event-name &rest args)
                 (case event-name
