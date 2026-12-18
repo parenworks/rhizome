@@ -47,6 +47,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              display-layout connector-match layout-move-workspaces \
              prefix-help-key \
              prefix-key-log \
+             delete-command \
              float-stacking \
              drag-cancel \
              stall-watchdog \
