@@ -62,8 +62,9 @@ a name, typed or picked, switches."
 (defun command-palette (&optional (initial ""))
   "Read a command line and run it through ipc-dispatch-line, as
 StumpWM's colon does. INITIAL is the starting text of the line.
-Candidates complete the command name. Enter runs the typed line when
-it has arguments or names a command exactly, runs the selected command
+Candidates complete the command name; aliases run but are not
+candidates. Enter runs the typed line when it has arguments or names
+a command or an alias exactly, runs the selected command
 for a partial name, and runs nothing for a blank line."
   (let ((commands
           (mapcar #'string-downcase (command-names))))
@@ -80,17 +81,53 @@ for a partial name, and runs nothing for a blank line."
                      (show-command-reply
                       (let ((*command-reply-seconds* 3))
                         (ipc-dispatch-line choice))
-                      serial))))))
+                      serial))))
+    ;; Set after prompt-open, which clears it for every other prompt
+    (setf *prompt-exact-names*
+          (mapcar #'string-downcase (command-alias-names)))
+    nil))
+
+(defun run-shell-command-line (command)
+  "Start COMMAND with bash -c in the home directory, without waiting
+for it. Show \"running: COMMAND\" and return that text. A blank
+COMMAND starts nothing and returns NIL."
+  (when (and command (plusp (length (string-trim " " command))))
+    (let ((reply (format nil "running: ~A" command)))
+      (message "~A" reply)
+      (launch-user-program (list "bash" "-c" command))
+      reply)))
 
 (defun run-shell-command-prompt ()
   "Prompt for a shell command and run it in the background
 (StumpWM's C-t ! equivalent)."
   (prompt-open "Shell:"
                :candidates nil
-               :on-complete
-               (lambda (command)
-                 (message "running: ~A" command)
-                 (launch-user-program (list "bash" "-c" command)))))
+               :on-complete #'run-shell-command-line))
+
+(define-command :exec (output args)
+  "Run the rest of the line as a shell command without waiting for it,
+and reply \"running: COMMAND\" (StumpWM's exec). With no argument, or
+only blanks, open the shell prompt. Usage: exec <command line>"
+  (declare (ignore output))
+  (let ((text (string-trim " " (format nil "~{~A~^ ~}" args))))
+    (if (zerop (length text))
+        (progn (run-shell-command-prompt) nil)
+        (run-shell-command-line text))))
+
+(define-command :eval (output args)
+  "Read one Lisp form from the rest of the line, evaluate it in the
+RHIZOME package, and show and reply with its printed values or the
+error text (StumpWM's eval). The reply is not shown when it is empty
+or the form showed a message of its own. With no argument, open the
+eval prompt.
+Usage: eval <form>"
+  (declare (ignore output))
+  (let ((text (string-trim " " (format nil "~{~A~^ ~}" args))))
+    (if (zerop (length text))
+        (progn (show-eval-prompt) nil)
+        (let* ((serial *message-serial*)
+               (reply (eval-form-reply text)))
+          (show-command-reply reply serial)))))
 
 (defun select-from-menu (title items &key on-select)
   "Pop a type-to-filter selection menu and act on the choice —

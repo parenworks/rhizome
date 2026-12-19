@@ -55,17 +55,34 @@ show-command-reply).")
   "Split a NAME ARGS... command LINE. Return the command keyword and
 its argument list. Arguments are split on whitespace and each one
 that reads as an integer becomes that integer; a command listed in
-*rest-of-line-commands* gets the rest of the line as one string."
+*rest-of-line-commands*, or an alias of one, gets the rest of the
+line as one string."
   (let* ((name-and-rest (cl-ppcre:split "\\s+" line :limit 2))
          (command (intern (string-upcase (first name-and-rest)) :keyword))
          (rest (second name-and-rest)))
     (values command
             (cond ((or (null rest) (zerop (length rest))) nil)
-                  ((member command *rest-of-line-commands*) (list rest))
+                  ((member (canonical-command-name command)
+                           *rest-of-line-commands*)
+                   (list rest))
                   (t (mapcar (lambda (token)
                                (or (ignore-errors (parse-integer token))
                                    token))
                              (cl-ppcre:split "\\s+" rest)))))))
+
+(defun eval-form-reply (text)
+  "Read one form from TEXT, evaluate it in the RHIZOME package, and
+return its values printed with FORMAT-REPLY, separated by spaces, and
+cut to *REPLY-MAX-LENGTH* characters plus ... when longer. On a
+serious condition while reading or evaluating, return \"error: \" and
+the condition text, cut the same way."
+  (handler-case
+      (let ((*package* (find-package "RHIZOME")))
+        (format-reply "~{~A~^ ~}"
+                      (multiple-value-list
+                        (eval (read-from-string text)))))
+    (serious-condition (e)
+      (format-reply "error: ~A" e))))
 
 (defun ipc-dispatch-line (line)
   "Execute one command LINE and return the result as a string.
@@ -81,14 +98,7 @@ non-empty and the form or command showed no message of its own."
       ((zerop (length line)) "")
       ((char= (char line 0) #\()
        (let ((serial *message-serial*)
-             (result
-               (handler-case
-                   (let ((*package* (find-package "RHIZOME")))
-                     (format-reply "~{~A~^ ~}"
-                                   (multiple-value-list
-                                     (eval (read-from-string line)))))
-                 (serious-condition (e)
-                   (format-reply "error: ~A" e)))))
+             (result (eval-form-reply line)))
          (show-command-reply result serial 1)))
       (t
        (multiple-value-bind (command args) (parse-command-line line)
