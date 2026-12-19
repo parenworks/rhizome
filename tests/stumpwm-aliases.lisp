@@ -34,7 +34,8 @@
     (:snext :focus-next-output nil)
     (:sprev :focus-previous-output nil)
     (:mode-line :toggle-bar nil)
-    (:balance-frames :balance nil))
+    (:balance-frames :balance nil)
+    (:delete-window :delete nil))
   "Each StumpWM name, the rhizome command it runs, and test arguments.")
 
 (defun run-stumpwm-alias-tests ()
