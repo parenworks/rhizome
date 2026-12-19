@@ -283,6 +283,16 @@ Usage: pull <n>"
         (toggle-fullscreen win)
         (message "no focused window"))))
 
+(define-command :delete (output args)
+  "Ask the focused window to close (StumpWM: delete)."
+  (declare (ignore output args))
+  (let ((win (find-if #'window-focused-p (all-windows))))
+    (cond (win (close-window win)
+               (request-manage-dirty)
+               "closing")
+          (t (message "no focused window")
+             nil))))
+
 (define-command :command-mode (output args)
   "Keep the prefix armed for successive commands until Escape
 (StumpWM: command-mode)."
