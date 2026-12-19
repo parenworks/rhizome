@@ -114,6 +114,19 @@ pushes (NAME . ARGS) onto *recorded-calls* and returns NIL."
           (recorded-call "putsel 0042" 'putsel)
           '("0042")))
 
+    ;; Reload into the previous WM's registry, including a local command.
+    (let ((*rest-of-line-commands* '(:wse :putsel :colon :local-text)))
+      (load (asdf:system-relative-pathname :rhizome "commands.lisp"))
+      (ok "reloaded eval preserves repeated spaces inside strings"
+          (ipc-dispatch-line "eval (length \"a  b\")") "4")
+      (with-recorders (launch-user-program)
+        (ok "reloaded exec keeps leading zeroes"
+            (recorded-call "exec echo 007" 'launch-user-program)
+            '(("bash" "-c" "echo 007"))))
+      (ok "reload keeps module registrations"
+          (nth-value 1 (parse-command-line "local-text 007  08"))
+          '("007  08")))
+
     ;; --- scratchpad keeps its default name ---
     (with-recorders (toggle-scratchpad)
       (ok "scratchpad with no argument uses the default"

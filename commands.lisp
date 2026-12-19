@@ -87,9 +87,14 @@ ARGS and return its value. An unknown COMMAND is logged and returns NIL."
         (funcall handler output args)
         (format t "~&; Rhizome: unknown command ~A~%" command))))
 
-(defvar *rest-of-line-commands* '(:wse :putsel :colon :eval :exec)
+(defvar *rest-of-line-commands* nil
   "Commands that take the rest of an IPC command line as one string
 argument, spaces included, instead of one argument per word.")
+
+;; A running WM already has this binding. Register new built-ins on
+;; every load without discarding commands registered by user modules.
+(dolist (name '(:wse :putsel :colon :eval :exec))
+  (pushnew name *rest-of-line-commands*))
 
 (defun command-integer-argument (arg)
   "ARG as an integer, or NIL. An integer is returned unchanged and a
