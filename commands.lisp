@@ -776,7 +776,8 @@ With :region t, select the area with slurp first."
     (:snext . :focus-next-output)
     (:sprev . :focus-previous-output)
     (:mode-line . :toggle-bar)
-    (:balance-frames . :balance))
+    (:balance-frames . :balance)
+    (:delete-window . :delete))
   "StumpWM command names and the closest matching rhizome command for
 each. An alias runs its rhizome command with the arguments given, so
 it behaves as that command does, not as StumpWM's. Names StumpWM
