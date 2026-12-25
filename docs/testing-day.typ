@@ -160,6 +160,15 @@ get its own frame.
   [#cb], [`rhizome-cmd toggle-bar` twice], [The watcher name follows the bar (released on stop, re-acquired on start); icons return],
 )
 
+== Desktop notifications (optional)
+
+- #cb On an isolated session bus and compositor, start the receiver twice.
+  Only the first process should own the name.
+- #cb Type in an editor while `notify-send -t 0 -p Reminder Review` runs.
+  Keep typing. Replace with `notify-send -r ID Updated`, then click to dismiss.
+- #cb Check expiry with `notify-send -t 500 Test`, quiet mode, recall and
+  a due reminder in a disposable Hypomnema notebook. Check for just one alert.
+
 == D2c. The display configurator (bar :display module)
 
 #table(

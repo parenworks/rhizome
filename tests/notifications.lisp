@@ -1,0 +1,56 @@
+;;; Exercise the wire handlers without connecting to the user's bus or display.
+(ql:quickload :rhizome :silent t)
+(in-package #:rhizome)
+
+(let ((box (make-inbox)) (*dbus-handlers* (make-hash-table :test #'equal))
+      (checks 0) (ctrl "org.parenworks.Rhizome.Notifications"))
+  (notice-methods box)
+  (labels ((check (result)
+             (assert result)
+             (incf checks))
+           (call (method signature args &optional (interface *notice-interface*))
+             (let* ((wire (build-outgoing
+                            (make-outgoing-message :type +dbus-msg-call+
+                              :path *notice-path* :interface interface :member method
+                              :signature signature :values args)))
+                    (fn (gethash (cons interface method) *dbus-handlers*)))
+               (multiple-value-bind (sig values) (funcall fn (parse-message wire) nil)
+                 (if (eq sig :error) :error
+                     (dbus-message-body
+                       (parse-message (build-outgoing
+                                        (make-outgoing-message :type +dbus-msg-return+
+                                          :reply-serial 1 :signature sig :values values))))))))
+           (send (id timeout &optional hints)
+             (first (call "Notify" "susssasa{sv}i"
+                          (list "hypo" id "" "Hypomnema" "Review evidence" nil hints timeout)))))
+    (check (equal '("body") (first (call "GetCapabilities" "" nil))))
+    (check (every #'stringp (call "GetServerInformation" "" nil)))
+    (check (eq :error (call "Notify" "s" '("bad"))))
+    (let ((id (send 0 -1)))
+      (check (plusp id))
+      (check (= 7000 (notice-duration (first (inbox-active box)))))
+      (check (= id (send id 0)))
+      (check (null (notice-duration (first (inbox-active box)))))
+      (check (= 1 (length (inbox-history box))))
+      (call "Quiet" "b" '(t) ctrl)
+      (check (null (visible-notices box)))
+      (send 0 -1 '(("urgency" ("y" . 2)) ("transient" ("b" . t))))
+      (check (= 1 (length (visible-notices box)) (length (inbox-history box))))
+      (call "Dismiss" "" nil ctrl)
+      (call "Quiet" "b" '(nil) ctrl)
+      (call "CloseNotification" "u" (list id))
+      (check (null (inbox-active box)))
+      (check (eq :error (call "CloseNotification" "u" (list id))))
+      (call "Recall" "" nil ctrl)
+      (let ((item (first (visible-notices box))))
+        (check (and item (/= id (notice-id item))))
+        (setf (notice-until item) 100)
+        (expire-notices box nil 99)
+        (check (eq item (first (visible-notices box))))
+        (expire-notices box nil 100)
+        (check (null (inbox-active box)))))
+    (loop repeat 40 do (send 0 10))
+    (check (= 3 (length (visible-notices box))))
+    (check (= 20 (length (inbox-history box))))
+    (check (= 32 (length (inbox-active box))))
+    (format t "~&=== ~D passed, 0 failed ===~%" checks)))

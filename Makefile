@@ -33,7 +33,7 @@ SUITES    := animations decorations surface window-rules window-rules-reload flo
              sequence-finish dispatch-error \
              theme-roles \
              keymap-layers key-sequences key-grabs key-names shm-buffers modules bar-adoption network-menu bt-module bar-reserved-per-output \
-             dbus \
+             dbus notifications \
              module-sources output-rules-by-name output-hotplug find-output-pointer border-colours \
              ipc-socket-path ipc-command-args example-config layout-rule-frames \
              config-merge \

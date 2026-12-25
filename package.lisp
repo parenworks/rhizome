@@ -89,6 +89,8 @@
    #:prompt-open
    #:prompt-close
    #:show-message
+   #:run-notifications
+   #:notify-desktop
    #:message
    #:windowlist
    #:workspace-list

@@ -50,6 +50,7 @@
    (:file "launcher" :depends-on ("keybindings" "font" "theme"))
    (:file "prompt" :depends-on ("bar" "workspaces" "theme" "heads"))
    (:file "message" :depends-on ("bar" "theme" "font" "heads"))
+   (:file "notifications" :depends-on ("message" "dbus" "main"))
    (:file "prompt-clients" :depends-on ("prompt" "message" "ipc"))
    (:file "prefix" :depends-on ("prompt-clients" "keybindings" "scroll" "groups" "heads"))
    (:file "expose" :depends-on ("prefix" "floating" "frames"))

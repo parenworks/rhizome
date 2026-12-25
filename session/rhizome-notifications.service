@@ -1,0 +1,15 @@
+[Unit]
+Description=Rhizome desktop notifications
+PartOf=rhizome-session.target
+ConditionEnvironment=XDG_CURRENT_DESKTOP=river
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/env sbcl --noinform --non-interactive --eval '(ql:quickload :rhizome :silent t)' --eval '(rhizome:run-notifications)'
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=rhizome-session.target

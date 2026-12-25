@@ -949,6 +949,46 @@ Run =display-layout= from the command palette, or
 outputs by hand. It replies with =applied=, =already in place=, or the
 reason nothing was sent.
 
+** Desktop notifications
+
+The optional Common Lisp receiver runs as a separate layer-shell client.
+It does not depend on the bar or the WM's keyboard focus. After the source
+session install, enable it for the next River login:
+
+#+begin_src sh
+systemctl --user enable rhizome-notifications.service
+#+end_src
+
+In a Rhizome session, =systemctl --user start rhizome-notifications.service=
+starts it immediately. It exits rather than replacing another notification
+daemon. On other init systems run =(rhizome:run-notifications)= in a
+dedicated SBCL process after loading Rhizome.
+
+Click a notification to dismiss it. Up to three are visible at once.
+Default expiry is seven seconds; critical notifications without an explicit
+timeout and notifications sent with =-t 0= stay until closed. Text is plain:
+no actions, images or markup. The receiver keeps up to 32 active messages
+and 20 non-transient messages in memory, not on disk. Quiet mode defers
+ordinary alerts but leaves critical ones visible. Recall steps back through
+recent messages. Example controls:
+
+#+begin_src lisp
+;; Uses notify-send and the current session daemon, including third-party ones.
+(let ((id (rhizome:notify-desktop "Review" :body "Preparing" :timeout 0)))
+  (rhizome:notify-desktop "Review" :body "Ready" :replace id))
+#+end_src
+
+#+begin_src sh
+notice() {
+  busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.parenworks.Rhizome.Notifications "$@"
+}
+notice Quiet b true
+notice Quiet b false
+notice Dismiss
+notice Recall
+#+end_src
+
 ** Status bar
 
 A configurable status bar / mode-line, rendered in CL via layer-shell. Runs as

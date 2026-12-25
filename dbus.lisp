@@ -921,8 +921,9 @@ standard interfaces (Properties) plus the registered handlers."
          (if handler
              (multiple-value-bind (signature values)
                  (funcall handler msg conn)
-               (dbus-reply conn msg :signature signature
-                           :values values))
+               (if (eq signature :error)
+                   (apply #'dbus-error-reply conn msg values)
+                   (dbus-reply conn msg :signature signature :values values)))
              (dbus-error-reply
                conn msg
                "org.freedesktop.DBus.Error.UnknownMethod"

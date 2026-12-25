@@ -9,6 +9,7 @@
 #   rhizome-session        -> ~/.local/bin/rhizome-session    (the session entry point)
 #   rhizome-cmd            -> ~/.local/bin/rhizome-cmd        (WM IPC helper, needs python3)
 #   rhizome-session.target -> ~/.config/systemd/user/         (graphical-session anchor)
+#   rhizome-notifications.service -> same directory (optional, enable separately)
 #   river-portals.conf     -> ~/.config/xdg-desktop-portal/   (portal backend pins)
 #
 # NOT done here: display-manager registration. Omarchy+SDDM users run
@@ -23,6 +24,8 @@ install -Dm755 "$SRC/rhizome-cmd"     "$HOME/.local/bin/rhizome-cmd"
 install -Dm755 "$SRC/river-init"      "$HOME/.config/river/init"
 install -Dm755 "$SRC/rhizome-session.target" \
   "$HOME/.config/systemd/user/rhizome-session.target"
+install -Dm644 "$SRC/rhizome-notifications.service" \
+  "$HOME/.config/systemd/user/rhizome-notifications.service"
 install -Dm644 "$SRC/river-portals.conf" \
   "$HOME/.config/xdg-desktop-portal/river-portals.conf"
 
