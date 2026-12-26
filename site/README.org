@@ -16,12 +16,14 @@ Open http://127.0.0.1:25415/ and try the layout playground. To build a
 standalone image, set =RHIZOME_SITE_BUILD= to an absolute filename when
 loading =server.lisp= and run that executable from =site/=. The default
 port is 5315 on loopback. HTML and Lisp are embedded at build time.
-The images, CSS and fonts are served from this directory.
+The images, CSS, fonts and =playground.js= are served from this directory.
 
 * Playground
 
-The Fluxion component models four sample windows. Each session has its
-own layout, focused window and top window in the stack. The three
+Common Lisp and Fluxion render all four sample windows. Layout and focus
+switch locally, without cookies, an event stream or requests back to
+the server. When available, browser session storage remembers each tab's
+layout, focused window and top window in the stack across reloads. The three
 templates follow =layout-template-rects= in [[file:../tiling.lisp][tiling.lisp]] for four windows.
 The code on the page is illustrative; the only accepted operations are
 choosing a known layout, focusing a sample window and resetting the view.

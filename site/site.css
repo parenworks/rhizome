@@ -86,6 +86,7 @@ p {color:var(--soft);font-size:1.08rem;line-height:1.62;letter-spacing:-.011em}
 .tiles.even {grid-template-rows:repeat(2,minmax(0,1fr))}
 .tile {position:relative;background:#0c1116f7;border:2px solid #353642;border-radius:9px;overflow:hidden;
        display:grid;grid-template-rows:auto minmax(0,1fr);container-type:inline-size}
+.tile[hidden] {display:none}
 .select-window {position:absolute;inset:0;border-radius:7px}
 .select-window:focus-visible {outline-offset:-4px}
 .tile:not(.focused):hover {border-color:var(--aqua)}

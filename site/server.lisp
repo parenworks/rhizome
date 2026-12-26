@@ -3,10 +3,9 @@
 (let ((root (truename (or (uiop:getenv "FLUXION_ROOT") "../../Fluxion/"))))
   (push root asdf:*central-registry*)
   (assert (equal root (truename (asdf:system-source-directory "fluxion")))))
-(dolist (system '("fluxion/hunchentoot" "fluxion/client"))
-  (if (find-package :quicklisp)
-      (uiop:symbol-call :quicklisp :quickload system :silent t)
-      (asdf:load-system system)))
+(if (find-package :quicklisp)
+    (uiop:symbol-call :quicklisp :quickload "fluxion/hunchentoot" :silent t)
+    (asdf:load-system "fluxion/hunchentoot"))
 
 (defpackage #:rhizome.site
   (:use #:cl)
@@ -41,23 +40,19 @@
          (:p "02  /  Pick a background")
          (:p "03  /  Write a keybinding"))))))
 
-(defun choice (field value label selected)
-  (spinneret:with-html-string
-    (:button :type "button" :aria-pressed (if selected "true" "false")
-             :data-disable-during-request t
-             :data-on-click (format nil "/action/desktop/select?~A=~A" field value)
-      (:span :class value :aria-hidden "true") label)))
-
-(defun desktop-html (layout focus stacked)
-  (let ((spec (assoc layout *layouts* :test #'equal)))
+(defun desktop-html ()
+  (let* ((spec (first *layouts*))
+         (layout (first spec))
+         (focus (first *windows*)))
     (spinneret:with-html-string
       (:div :id "desktop"
         (:div :class "controls"
           (:div :class "layouts" :role "group" :aria-label "Layout"
-            (loop for (id label) in *layouts* do
-              (:raw (choice "layout" id label (equal id layout)))))
-          (:button :class "reset" :type "button" :data-on-click "/action/desktop/select?reset=yes"
-            "Reset"))
+            (loop for (id label description) in *layouts* do
+              (:button :type "button" :data-layout id :data-description description
+                :aria-pressed (if (equal id layout) "true" "false")
+                (:span :class id :aria-hidden "true") label)))
+          (:button :class "reset" :type "button" "Reset"))
         (:div :class "display"
           (:div :class "bar"
             (:img :src "/mark.svg" :alt "" :width "18" :height "18")
@@ -66,54 +61,28 @@
             (:span "14:32"))
           (:div :class (format nil "tiles ~A" layout)
             (dolist (name *windows*)
-              ;; The stack keeps its top window when the editor gains focus.
               (let ((active (equal name focus)))
-                (when (or (equal layout "even") active
-                          (and (equal layout "master-stack")
-                               (or (equal name "Editor") (equal name stacked))))
-                  (:div :class (format nil "tile ~A~A" name (if active " focused" ""))
-                    :id (format nil "tile-~A" name)
-                    (:div :class "title" name)
-                    (:div :class "pane" (:raw (window-body name layout)))
-                    (:button :type "button" :class "select-window"
-                      :aria-label (format nil "Focus ~A" name)
-                      :aria-pressed (if active "true" "false")
-                      :data-on-click (format nil "/action/desktop/select?focus=~A" name)))))))
+                (:div :class (format nil "tile ~A~A" name (if active " focused" ""))
+                  (:div :class "title" name)
+                  (:div :class "pane" (:raw (window-body name layout)))
+                  (:button :type "button" :class "select-window" :data-focus name
+                    :aria-label (format nil "Focus ~A" name)
+                    :aria-pressed (if active "true" "false"))))))
           (:div :class "dock" :role "group" :aria-label "Focus a window"
-            (dolist (name *windows*) (:raw (choice "focus" name name (equal name focus))))))
+            (dolist (name *windows*)
+              (:button :type "button" :data-focus name
+                :aria-pressed (if (equal name focus) "true" "false") name))))
         (:div :class "readout" :aria-live "polite" :aria-atomic "true"
           (:code "(" (:b "rhizome:switch-layout") " (rhizome:current-output) " (:i (format nil ":~A" layout)) ")")
           (:p (third spec) " Focus: " focus "."))))))
 
-(fx:defcomponent desktop
-  :id "desktop"
-  :slots ((arrangement :cell t :initform "even" :accessor arrangement)
-          (focus :cell t :initform "Editor" :accessor focus)
-          (stacked :cell t :initform "Viewer" :accessor stacked))
-  :render (desktop-html (arrangement self) (focus self) (stacked self)))
-
-(fx:defaction desktop :select (self params)
-  (let ((layout (fx:action-field params "layout"))
-        (name (fx:action-field params "focus")))
-    (fx:with-transaction
-      (cond
-        ((equal "yes" (fx:action-field params "reset"))
-         (setf (arrangement self) "even" (focus self) "Editor" (stacked self) "Viewer"))
-        ((assoc layout *layouts* :test #'equal) (setf (arrangement self) layout))
-        ((member name *windows* :test #'equal)
-         (setf (focus self) name)
-         (unless (equal name "Editor") (setf (stacked self) name))))))
-  nil)
-
 (defparameter *template* (uiop:read-file-string "index.html"))
 (defparameter *marker* "<!-- desktop -->")
 (defparameter *split* (or (search *marker* *template*) (error "Missing desktop marker")))
-(defparameter *runtime* (fluxion.client:client-js-string))
 
-(defun home (app session env)
-  (declare (ignore app env))
+(defun home ()
   (let ((body (concatenate 'string (subseq *template* 0 *split*)
-                           (fx:render (fx:session-component session "desktop"))
+                           (desktop-html)
                            (subseq *template* (+ *split* (length *marker*))))))
     (list 200 '(:content-type "text/html; charset=utf-8" :cache-control "no-store"
                 :x-frame-options "DENY" :referrer-policy "no-referrer"
@@ -123,11 +92,11 @@
                  :head-html "<link rel='icon' href='/mark.svg'><link rel='stylesheet' href='/site.css'>
 <meta name='theme-color' content='#090c0d'>
 <meta name='description' content='Explore Rhizome, a tiling window manager for River. Try the interactive layout playground and see how Common Lisp controls a Wayland desktop.'>"
-                 :csrf-token (fx:session-csrf-token session)
-                 :script-path "/fluxion.js?views=1" :body-html body)))))
+                 :script-path "/playground.js" :body-html body)))))
 
 (defparameter *assets*
   '(("/site.css" "text/css" "site.css")
+    ("/playground.js" "application/javascript" "playground.js")
     ("/mark.svg" "image/svg+xml" "mark.svg")
     ("/root.webp" "image/webp" "root.webp")
     ("/horizon.webp" "image/webp" "horizon.webp")
@@ -135,6 +104,8 @@
     ("/mono.woff2" "font/woff2" "fonts/ibm-plex-mono.woff2")))
 
 (defun routes (handler)
+  ;; Serve the public page before Fluxion creates a session. No live actions.
+  (declare (ignore handler))
   (lambda (env)
     (let* ((path (getf env :path-info))
            (method (getf env :request-method))
@@ -142,13 +113,7 @@
       (cond
         ((and (member method '(:get :head)) asset)
          (list 200 (list :content-type (second asset)) (truename (third asset))))
-        ((and (member method '(:get :head)) (equal path "/fluxion.js"))
-         (list 200 '(:content-type "application/javascript") (list *runtime*)))
-        ((and (eq method :head) (equal path "/"))
-         '(200 (:content-type "text/html; charset=utf-8") nil))
-        ((or (and (eq method :get) (member path '("/" "/sse") :test #'equal))
-             (and (eq method :post) (equal path "/action/desktop/select")))
-         (funcall handler env))
+        ((and (member method '(:get :head)) (equal path "/")) (home))
         (t '(404 (:content-type "text/plain") ("Not found")))))))
 
 (defvar *stopping* nil)
@@ -156,16 +121,14 @@
   (let* ((*default-pathname-defaults* (uiop:getcwd))
          (app (fx:make-fluxion-app :server :hunchentoot
                                   :port (parse-integer (or (uiop:getenv "PORT") "5315"))
-                                  :session-cookie-name "rhizome-site" :session-ttl 1200
-                                  :parameter-keys :string :max-streams 64 :max-thread-count 128
+                                  :max-thread-count 128
                                   :max-accept-count 160 :listen-backlog 128
-                                  :request-log nil :reactive-scope :session)))
+                                  :request-log nil)))
     (fx:add-middleware app #'routes)
-    (fx:register-component-factory app "desktop" (lambda () (make-instance 'desktop)) :recover t)
     (dolist (signal (list sb-unix:sigint sb-unix:sigterm))
       (sb-sys:enable-interrupt signal (lambda (&rest args) (declare (ignore args)) (setf *stopping* t))))
     (unwind-protect
-         (progn (fx:start app #'home :address "127.0.0.1" :debug nil)
+         (progn (fx:start app nil :address "127.0.0.1" :debug nil)
                 (loop until *stopping* do (sleep .25)))
       (fx:stop app))))
 
