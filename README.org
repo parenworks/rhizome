@@ -7,6 +7,12 @@ The goal: a Wayland desktop/window manager like [[https://github.com/YaLTeR/niri
 #+CAPTION: The launcher (MOD+D): rounded and bordered with icons, frecency, match highlighting, and a dim backdrop
 [[file:docs/images/launcher.png]]
 
+* Community and support
+
+[[https://web.libera.chat/#paren.works][Join the conversation]] in =#paren.works= on Libera.Chat. Ask about River,
+share your Lisp configuration or show us a layout you've built.
+No installation required. For reproducible bugs, use [[https://github.com/parenworks/rhizome/issues][GitHub Issues]].
+
 * Architecture
 
 #+begin_example
