@@ -1,0 +1,5 @@
+rhizome.paren.works {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5315
+	header X-Content-Type-Options nosniff
+}

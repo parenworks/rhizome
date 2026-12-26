@@ -1,0 +1,29 @@
+[Unit]
+Description=Rhizome public website
+After=network.target
+
+[Service]
+Type=exec
+User=rhizome-site
+Group=rhizome-site
+WorkingDirectory=/opt/rhizome-site/current/site
+ExecStart=/opt/rhizome-site/current/site/server
+Environment=PORT=5315
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target
