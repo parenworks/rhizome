@@ -1,0 +1,32 @@
+#+title: Rhizome product site
+
+* Preview
+
+The website runs independently of River and the Rhizome window manager.
+It does not load the WM, send IPC commands or read desktop settings. Use
+SBCL with Quicklisp and a sibling Fluxion checkout (tested at =a615ea9=).
+Override =FLUXION_ROOT= with an absolute directory if needed.
+
+From =site/=:
+#+begin_src sh
+PORT=25415 sbcl --noinform --non-interactive --load server.lisp
+#+end_src
+
+Open http://127.0.0.1:25415/ and try the layout playground. To build a
+standalone image, set =RHIZOME_SITE_BUILD= to an absolute filename when
+loading =server.lisp= and run that executable from =site/=. The default
+port is 5315 on loopback. HTML and Lisp are embedded at build time.
+The images, CSS and fonts are served from this directory.
+
+* Playground
+
+The Fluxion component models four sample windows. Each session has its
+own layout, focused window and top window in the stack. The three
+templates follow =layout-template-rects= in [[file:../tiling.lisp][tiling.lisp]] for four windows.
+The code on the page is illustrative; the only accepted operations are
+choosing a known layout, focusing a sample window and resetting the view.
+
+Run the browser checks against the preview with Chromium installed:
+#+begin_src sh
+uv run --no-project --with playwright python check.py http://127.0.0.1:25415
+#+end_src

@@ -1,0 +1,97 @@
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" width="39" height="39" alt="">Rhizome</a>
+  <nav aria-label="Main">
+    <a href="#playground">Playground</a>
+    <a href="#design">How it works</a>
+    <a href="#start">Get started</a>
+  </nav>
+  <a class="outline" href="https://github.com/parenworks/rhizome">GitHub <span aria-hidden="true">&#8599;</span></a>
+</header>
+<main id="main">
+  <section class="hero wrap">
+    <div class="intro">
+      <a class="version label" href="https://github.com/parenworks/rhizome/tree/v0.5.0-alpha.4">v0.5.0-alpha.4</a>
+      <h1>Your desktop,<br><em>in Lisp.</em></h1>
+      <p>Rhizome is a programmable tiling window manager for River on Wayland. Change layouts, bind keys and redefine commands in Common Lisp while your apps keep running.</p>
+      <div class="actions">
+        <a class="primary" href="#playground">
+          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 2h7v16H2zm10 0h6v7h-6zm0 10h6v6h-6z"/></svg>
+          Try the layouts
+        </a>
+        <a class="link" href="https://github.com/parenworks/rhizome/blob/main/README.org">Read the docs <span aria-hidden="true">&#8599;</span></a>
+      </div>
+    </div>
+    <figure>
+      <img width="1500" height="1500" src="/root.webp" alt="Luminous green filaments woven into a continuous knot" fetchpriority="high">
+      <div class="crosses" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </figure>
+  </section>
+  <section id="playground" class="band">
+    <div class="wrap section">
+      <p class="label">01 / Layout playground</p>
+      <div class="heading">
+        <h2>Same windows.<br>Different <em>frames.</em></h2>
+        <p>Pick a layout, then bring a window into focus. Watch how four apps share the screen and see the corresponding Lisp call.</p>
+      </div>
+      <!-- desktop -->
+      <noscript>The layout controls need JavaScript. The window manager itself runs in Common Lisp.</noscript>
+      <p class="note">Simulated desktop. The demo changes only this page. On Rhizome, <kbd>Super</kbd> + <kbd>Space</kbd> cycles layouts.</p>
+    </div>
+  </section>
+  <section class="section wrap" id="design">
+    <p class="label">02 / How it works</p>
+    <h2>The desktop is a <em>tree.</em></h2>
+    <div class="explain">
+      <div>
+        <p>Each workspace starts as a single frame. Split it into two, then split either half again. Each frame can hold several windows and shows one at a time.</p>
+        <dl>
+          <div><dt><kbd>Ctrl</kbd> + <kbd>t</kbd> <kbd>s</kbd></dt><dd>Split side by side</dd></div>
+          <div><dt><kbd>Ctrl</kbd> + <kbd>t</kbd> <kbd>S</kbd></dt><dd>Split top and bottom</dd></div>
+          <div><dt><kbd>Ctrl</kbd> + <kbd>t</kbd> <kbd>n</kbd></dt><dd>Next window in frame</dd></div>
+          <div><dt><kbd>Ctrl</kbd> + <kbd>t</kbd> <kbd>R</kbd></dt><dd>Merge with sibling</dd></div>
+        </dl>
+      </div>
+      <div class="diagram">
+        <svg viewBox="0 0 500 270" role="img" aria-label="A workspace splits into frame A on the left and frames B and C stacked on the right">
+          <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M250 39V67H87V97M250 67H350V97M350 130V162H272V190M350 162H428V190"/>
+            <rect x="180" y="4" width="140" height="36" rx="4"/>
+            <rect x="278" y="96" width="144" height="36" rx="4"/>
+            <rect x="26" y="96" width="122" height="158" rx="4" fill="#c4fa53"/>
+            <rect x="211" y="190" width="122" height="64" rx="4"/>
+            <rect x="367" y="190" width="122" height="64" rx="4"/>
+          </g>
+          <g fill="currentColor" text-anchor="middle">
+            <text x="250" y="28">workspace</text><text x="350" y="120">split</text>
+            <text x="87" y="181" fill="#090c0d">A</text><text x="272" y="228">B</text><text x="428" y="228">C</text>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="features">
+      <article><h3>Program it live</h3><p>Define a layout as a Lisp function. Use the REPL to try it on one workspace while the others keep their own arrangements.</p><a class="link" href="https://github.com/parenworks/rhizome/blob/main/tiling.lisp">Read the layout code &#8599;</a></article>
+      <article><h3>Keep River running</h3><p>River draws the windows. Rhizome decides where they go. With session supervision, you can replace the window manager while River keeps displaying your apps.</p><a class="link" href="https://github.com/parenworks/rhizome/tree/main/session">Explore the session &#8599;</a></article>
+      <article><h3>Extend the system</h3><p>Load an ASDF module to add a command or connect a hook. Start small with the example module and make it part of your own setup.</p><a class="link" href="https://github.com/parenworks/rhizome/tree/main/examples/modules/rhizome-hello">See the example &#8599;</a></article>
+    </div>
+  </section>
+  <section id="start" class="band">
+    <div class="wrap section">
+      <p class="label">03 / Get started</p>
+      <div class="heading">
+        <h2>Make it <em>yours.</em></h2>
+        <p>Rhizome is in alpha. Start with the Linux setup notes for River, SBCL and Quicklisp. Check the session requirements before switching your daily desktop.</p>
+      </div>
+      <div class="actions">
+        <a class="primary" href="https://github.com/parenworks/rhizome/blob/main/README.org">Setup guide &#8599;</a>
+        <a class="link" href="https://github.com/parenworks/rhizome/tags">Release tags &#8599;</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="/"><img src="/mark.svg" alt="" width="26" height="26">Rhizome</a>
+  <a href="https://github.com/parenworks/rhizome/blob/main/LICENSE">AGPL-3.0</a>
+  <a href="https://fluxion.paren.works/">Built with Fluxion</a>
+  <a href="https://paren.works/projects">Paren.Works &#8599;</a>
+</footer>
